@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Activity, Database, Server, Cpu, Clock, RefreshCw, ShieldAlert, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Activity, Database, Server, Cpu, Clock, RefreshCw, ShieldAlert, CheckCircle2, AlertCircle, Plug } from 'lucide-react';
 import { getSystemHealth, type SystemHealthData } from '@/lib/actions/system-settings';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface HealthPanelProps {
   initialData: SystemHealthData;
@@ -31,6 +31,8 @@ function formatUptime(seconds: number): string {
 export function HealthPanel({ initialData }: HealthPanelProps) {
   const t = useTranslations('admin');
   const tCommon = useTranslations('common');
+  const locale = useLocale();
+  const isArabic = locale === 'ar';
   const [health, setHealth] = useState<SystemHealthData>(initialData);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -160,6 +162,77 @@ export function HealthPanel({ initialData }: HealthPanelProps) {
               </span>
             </div>
           </div>
+
+          {/* External MCP Servers Status */}
+          {health.mcp && (
+            <div className="p-4 border rounded-lg bg-card space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-primary" />
+                  <span className="text-sm font-semibold">
+                    {isArabic ? 'خوادم الأدوات الخارجية (MCP)' : 'External MCP Tool Servers'}
+                  </span>
+                </div>
+                <Badge variant={health.mcp.enabled ? 'default' : 'secondary'}>
+                  {health.mcp.enabled
+                    ? (isArabic ? 'مُفعّل' : 'Enabled')
+                    : (isArabic ? 'معطّل' : 'Disabled')}
+                </Badge>
+              </div>
+
+              {!health.mcp.enabled ? (
+                <p className="text-xs text-muted-foreground">
+                  {isArabic
+                    ? 'التكامل مع خوادم MCP غير مُفعّل في متغيرات البيئة (COPILOT_MCP_ENABLED).'
+                    : 'MCP server integration is disabled (set COPILOT_MCP_ENABLED=true in server configuration to enable).'}
+                </p>
+              ) : health.mcp.servers.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {isArabic
+                    ? 'تم تفعيل MCP ولكن لم يتم تكوين أي خوادم في البيئة أو ملف mcp-servers.json.'
+                    : 'MCP is enabled, but no external servers are configured in env vars or mcp-servers.json.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {health.mcp.servers.map((srv) => (
+                    <div
+                      key={srv.serverId}
+                      className="rounded-md border p-3 text-xs space-y-1 bg-muted/20"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-foreground">{srv.serverName}</span>
+                        <Badge
+                          variant={
+                            srv.status === 'connected'
+                              ? 'default'
+                              : srv.status === 'error' || srv.status === 'cooldown'
+                                ? 'destructive'
+                                : 'outline'
+                          }
+                          className="text-[10px]"
+                        >
+                          {srv.status}
+                        </Badge>
+                      </div>
+                      <div className="text-muted-foreground flex items-center justify-between">
+                        <span>{srv.serverId} · {srv.transport}</span>
+                        <span>
+                          {srv.toolCount > 0
+                            ? `${srv.toolCount} ${isArabic ? 'أداة' : 'tools'}`
+                            : (isArabic ? 'اتصال كسول عند الطلب' : 'Lazy connect on use')}
+                        </span>
+                      </div>
+                      {srv.lastError && (
+                        <p className="text-destructive truncate" title={srv.lastError}>
+                          {srv.lastError}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Section 14.2 Compliance Notice */}
           <div className="p-4 border rounded-lg bg-muted/40 flex items-start gap-3">

@@ -10,6 +10,7 @@
     "departments": "Departments",
     "devices": "Device Admin",
     "settings": "System Settings",
+    "copilot": "AI Copilot",
     "auditLogs": "Audit Logs",
     "dataManagement": "Export & Import"
   },
@@ -222,5 +223,21 @@
   "saving": "Saving...",
   "saved": "Settings saved successfully",
   "saveFailed": "Failed to save settings",
-  "unexpectedError": "An unexpected error occurred"
+  "unexpectedError": "An unexpected error occurred",
+  "copilot": {
+    "title": "AI Engineering Copilot",
+    "subtitle": "Configure AI model providers, knowledge base documents, external MCP tool servers, and background agents.",
+    "tabs": {
+      "providers": "Model Providers",
+      "knowledgeBase": "Knowledge Base",
+      "mcp": "MCP Servers",
+      "agents": "Agents & Audit"
+    },
+    "status": {
+      "enabled": "Copilot Enabled",
+      "disabled": "Copilot Disabled",
+      "enableNow": "Enable Copilot",
+      "sysAdminOnly": "Read-only view (SYS_ADMIN role required to modify global AI providers and MCP servers)"
+    }
+  }
 }

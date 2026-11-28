@@ -6,6 +6,9 @@
 
 import type { KnowledgeSearchContext } from '../knowledge/types';
 
+// Re-export step types for convenience
+export type { AgentStep, StepEmitter } from './steps';
+
 // ── Copilot request (from the UI) ─────────────────────────────────────────────
 
 export interface CopilotRequest {

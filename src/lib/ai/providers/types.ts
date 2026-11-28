@@ -11,11 +11,40 @@
 
 export type ModelMessageRole = 'system' | 'user' | 'assistant' | 'tool';
 
+/** Supported image MIME types across OpenAI, Anthropic, and Google */
+export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+
+/** Text content part for multimodal messages */
+export interface TextContent {
+  type: 'text';
+  text: string;
+}
+
+/** Image content part for vision-capable models */
+export interface ImageContent {
+  type: 'image';
+  /** Base64-encoded image data (without data: URL prefix) */
+  data: string;
+  /** MIME type */
+  mimeType: ImageMimeType;
+  /** Optional description or alt text */
+  description?: string;
+}
+
+/** Multimodal content part — either text or image */
+export type MessageContentPart = TextContent | ImageContent;
+
 export interface ModelMessage {
   role: ModelMessageRole;
   content: string;
   /** Tool call ID — set when role is 'tool' to match a previous tool_call */
   toolCallId?: string;
+  /** Tool name — set when role is 'tool' (used by Gemini functionResponse) */
+  toolName?: string;
+  /** Assistant-initiated tool calls (set when role is 'assistant') */
+  toolCalls?: ModelToolCall[];
+  /** Optional structured multimodal content parts (text + images) for vision models */
+  parts?: MessageContentPart[];
 }
 
 // ── Tool call ─────────────────────────────────────────────────────────────────
@@ -63,6 +92,15 @@ export interface ModelGenerateParams {
   maxTokens?: number;
   /** System prompt — prepended as a system message if not already in messages */
   systemPrompt?: string;
+  /** Optional model ID override (e.g. selected by ModelRouter) */
+  model?: string;
+}
+
+/** Optional configuration when instantiating a provider factory directly */
+export interface ProviderFactoryOptions {
+  apiKey?: string;
+  baseURL?: string;
+  defaultModel?: string;
 }
 
 export interface ModelToolDefinition {

@@ -1,16 +1,18 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { Sliders, Route, Loader2, Save, Sparkles } from 'lucide-react';
+import { Sliders, Route, Loader2, Save, Sparkles, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { updateOrganizationSettings } from '@/lib/actions/system-settings';
 import type { FeaturesSettings } from '@/lib/validators/system-settings';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface FeaturesFormProps {
   initialData?: FeaturesSettings;
@@ -19,8 +21,14 @@ interface FeaturesFormProps {
 
 export function FeaturesForm({ initialData, organizationId }: FeaturesFormProps) {
   const t = useTranslations('admin');
+  const locale = useLocale();
+  const isArabic = locale === 'ar';
+  const router = useRouter();
   const [formData, setFormData] = useState<FeaturesSettings>(
     initialData || { engineerRoundEnabled: false, copilotEnabled: false }
+  );
+  const [savedCopilotEnabled, setSavedCopilotEnabled] = useState(
+    Boolean(initialData?.copilotEnabled)
   );
   const [changeReason, setChangeReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -39,7 +47,9 @@ export function FeaturesForm({ initialData, organizationId }: FeaturesFormProps)
 
       if (res.success) {
         toast.success(t('saved'));
+        setSavedCopilotEnabled(formData.copilotEnabled);
         setChangeReason('');
+        router.refresh();
       } else {
         toast.error(res.error || t('saveFailed'));
       }
@@ -96,13 +106,29 @@ export function FeaturesForm({ initialData, organizationId }: FeaturesFormProps)
                 <div className="mt-1 rounded-md bg-primary/10 p-2 text-primary">
                   <Sparkles className="h-5 w-5" />
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <Label htmlFor="copilotEnabled" className="text-base font-semibold cursor-pointer">
                     {t('settings.features.copilot')}
                   </Label>
                   <p className="text-sm text-muted-foreground">
                     {t('settings.features.copilotHelp')}
                   </p>
+                  {savedCopilotEnabled ? (
+                    <div>
+                      <Button variant="outline" size="sm" asChild className="h-7 text-xs gap-1.5 mt-1">
+                        <Link href="/admin/copilot">
+                          {isArabic ? 'إعداد المساعد ومزودي النماذج وخوادم MCP' : 'Configure Copilot'}
+                          <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                        </Link>
+                      </Button>
+                    </div>
+                  ) : formData.copilotEnabled ? (
+                    <p className="text-xs text-primary font-medium pt-0.5">
+                      {isArabic
+                        ? 'احفظ خيارات الميزات أولاً لإظهار صفحة إعداد المساعد.'
+                        : 'Save feature flags to unlock AI Copilot configuration.'}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 

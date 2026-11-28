@@ -13,6 +13,10 @@ import {
   type SystemSettings,
 } from '@/lib/validators/system-settings';
 import { eq, sql } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
+import { getMCPServerRegistry, isMCPInitialized } from '@/lib/ai/mcp';
+import { getEffectiveMCPConfig } from '@/lib/ai/settings/runtime-config';
+import { isCopilotEnabled } from '@/lib/actions/ai-knowledge';
 
 const defaultSettings: SystemSettings = {
   localization: {
@@ -165,7 +169,7 @@ export async function updateOrganizationSettings(params: {
     const previousSectionState = currentSettings[section];
     currentSettings[section] = validatedSection as any;
 
-    return await db.transaction(async (tx) => {
+    const txResult = await db.transaction(async (tx) => {
       const updatePayload: Record<string, any> = {
         settings: currentSettings,
         updatedAt: new Date(),
@@ -191,13 +195,33 @@ export async function updateOrganizationSettings(params: {
       });
 
       return {
-        success: true,
+        success: true as const,
         data: currentSettings,
       };
     });
+
+    if (section === 'features') {
+      try {
+        revalidatePath('/', 'layout');
+      } catch {
+        // Ignore outside Next.js request context
+      }
+    }
+
+    return txResult;
   } catch (error: any) {
     return { success: false, error: error.message };
   }
+}
+
+export interface MCPHealthServerSummary {
+  serverId: string;
+  serverName: string;
+  transport: string;
+  status: string;
+  toolCount: number;
+  discoveredTools: string[];
+  lastError?: string;
 }
 
 export interface SystemHealthData {
@@ -217,10 +241,56 @@ export interface SystemHealthData {
     platform: string;
     arch: string;
   };
+  mcp?: {
+    enabled: boolean;
+    initialized: boolean;
+    servers: MCPHealthServerSummary[];
+  };
+}
+
+async function getSafeMCPSummary(orgId?: string): Promise<SystemHealthData['mcp'] | undefined> {
+  try {
+    if (!(await isCopilotEnabled(orgId))) {
+      return undefined;
+    }
+
+    const config = await getEffectiveMCPConfig();
+    if (!config.enabled) {
+      return { enabled: false, initialized: isMCPInitialized(), servers: [] };
+    }
+
+    const runtimeMap = new Map(
+      getMCPServerRegistry().map((state) => [state.serverId, state]),
+    );
+
+    const servers: MCPHealthServerSummary[] = config.servers
+      .filter((s) => s.enabled !== false)
+      .map((cfg) => {
+        const runtime = runtimeMap.get(cfg.id);
+        const tools = runtime?.discoveredTools ?? [];
+        return {
+          serverId: cfg.id,
+          serverName: cfg.name,
+          transport: cfg.transport,
+          status: runtime?.status ?? 'disconnected',
+          toolCount: tools.length,
+          discoveredTools: tools,
+          ...(runtime?.lastError ? { lastError: runtime.lastError } : {}),
+        };
+      });
+
+    return {
+      enabled: true,
+      initialized: isMCPInitialized(),
+      servers,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 export async function getSystemHealth(): Promise<{ success: boolean; data?: SystemHealthData; error?: string }> {
-  await requireAuth();
+  const actor = await requireAuth();
   await requireRole('SYS_ADMIN', 'ORG_ADMIN');
 
   try {
@@ -248,6 +318,7 @@ export async function getSystemHealth(): Promise<{ success: boolean; data?: Syst
         platform: process.platform,
         arch: process.arch,
       },
+      mcp: await getSafeMCPSummary(actor.organizationId ?? undefined),
     };
 
     return { success: true, data: healthData };

@@ -38,6 +38,27 @@ export function getAllTools(): ToolDefinition[] {
 }
 
 /**
+ * Unregister a tool by name (returns true if removed).
+ */
+export function unregisterTool(name: string): boolean {
+  return registry.delete(name);
+}
+
+/**
+ * Unregister all tools matching a name prefix (e.g. 'mcp.').
+ */
+export function unregisterToolsByPrefix(prefix: string): number {
+  let removed = 0;
+  for (const name of Array.from(registry.keys())) {
+    if (name.startsWith(prefix)) {
+      registry.delete(name);
+      removed++;
+    }
+  }
+  return removed;
+}
+
+/**
  * Get all read-only tools (for model tool definitions).
  */
 export function getReadTools(): ToolDefinition[] {

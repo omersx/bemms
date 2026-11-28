@@ -491,6 +491,17 @@ export async function releaseDeviceMaintenance(
       });
     });
 
+    // Trigger background failure-pattern monitor if enabled for the organization (non-blocking)
+    if (task.resultRecordId) {
+      import('@/lib/ai/scheduler/service')
+        .then(({ triggerFailureMonitorOnRecordFinalized }) =>
+          triggerFailureMonitorOnRecordFinalized(task.organizationId, task.resultRecordId!),
+        )
+        .catch(() => {
+          // Non-critical background hook — never interrupts maintenance release
+        });
+    }
+
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };

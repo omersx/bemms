@@ -17,7 +17,15 @@ export interface AgentAuditEntry {
   organizationId: string;
   userId: string;
   sessionId?: string;
-  eventType: 'knowledge_search' | 'model_call' | 'tool_call' | 'session_created' | 'session_archived' | 'error';
+  eventType:
+    | 'knowledge_search'
+    | 'model_call'
+    | 'tool_call'
+    | 'mcp_tool_call'
+    | 'session_created'
+    | 'session_archived'
+    | 'background_agent_run'
+    | 'error';
   contextType?: string;
   contextId?: string;
   toolName?: string;

@@ -158,5 +158,21 @@ export const agentMessageRoleEnum = pgEnum('agent_message_role', [
   'user', 'assistant', 'system', 'tool'
 ]);
 export const agentAuditEventTypeEnum = pgEnum('agent_audit_event_type', [
-  'knowledge_search', 'model_call', 'tool_call', 'session_created', 'session_archived', 'error'
+  'knowledge_search', 'model_call', 'tool_call', 'mcp_tool_call', 'session_created', 'session_archived', 'background_agent_run', 'error'
+]);
+export const agentApprovalStatusEnum = pgEnum('agent_approval_status', [
+  'pending', 'approved', 'rejected', 'expired', 'executed', 'failed'
+]);
+export const agentMemoryTypeEnum = pgEnum('agent_memory_type', [
+  'short_term', 'session', 'long_term'
+]);
+export const agentMemoryCategoryEnum = pgEnum('agent_memory_category', [
+  'investigation_context', 'identified_pattern', 'conclusion',
+  'pending_action', 'user_preference', 'department_policy', 'general'
+]);
+export const agentScheduleTypeEnum = pgEnum('agent_schedule_type', [
+  'pm_monitor', 'failure_monitor', 'asset_risk'
+]);
+export const agentScheduleRunStatusEnum = pgEnum('agent_schedule_run_status', [
+  'success', 'failed', 'skipped'
 ]);

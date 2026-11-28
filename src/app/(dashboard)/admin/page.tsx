@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { AdminAlerts } from "@/components/dashboard/admin-alerts";
 import { getAdminAlerts, getAdminDashboardStats } from "@/lib/actions/dashboard";
 import { getAuditLogs } from "@/lib/actions/audit-logs";
+import { isCopilotEnabled } from "@/lib/actions/ai-knowledge";
 import Link from "next/link";
 import {
   Building2,
@@ -19,6 +20,7 @@ import {
   ArrowRight,
   Activity,
   UploadCloud,
+  Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -30,10 +32,11 @@ export default async function AdminDashboardPage() {
   const locale = await getLocale();
   const isArabic = locale === "ar";
 
-  const [stats, alerts, auditRes] = await Promise.all([
+  const [stats, alerts, auditRes, copilotEnabled] = await Promise.all([
     getAdminDashboardStats(),
     getAdminAlerts(),
     getAuditLogs({ pageSize: 6 }),
+    isCopilotEnabled(),
   ]);
 
   const recentLogs = auditRes.success && auditRes.data ? auditRes.data : [];
@@ -256,6 +259,19 @@ export default async function AdminDashboardPage() {
                 <div className="text-xs text-muted-foreground">{isArabic ? "سجلات الامتثال والتدقيق الشاملة" : "Comprehensive compliance logs"}</div>
               </div>
             </Link>
+
+            {copilotEnabled && (
+              <Link
+                href="/admin/copilot"
+                className="flex items-start gap-3 p-3 rounded-lg border border-border/60 hover:border-primary/50 hover:bg-muted/30 transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <div className="space-y-0.5">
+                  <div className="text-sm font-medium">{t("copilot.title")}</div>
+                  <div className="text-xs text-muted-foreground">{isArabic ? "إعداد مزودي النماذج، قاعدة المعرفة وخوادم MCP" : "Model providers, knowledge base & MCP servers"}</div>
+                </div>
+              </Link>
+            )}
           </CardContent>
         </Card>
       </div>

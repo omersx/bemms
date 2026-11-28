@@ -5,9 +5,11 @@
  * calls the knowledge service, optionally calls a model provider,
  * and returns a cited response.
  *
- * Current implementation: knowledge-only mode (no model required).
- * When a model provider is configured, it will use the model to
- * summarize and reason about the retrieved evidence.
+ * Supports two modes:
+ * 1. **Streaming mode** (with StepEmitter): emits real-time steps for the
+ *    agent-style UI — thinking, tool calls, search results, text deltas.
+ * 2. **Non-streaming mode** (without StepEmitter): returns the final response
+ *    directly. Used by server actions.
  *
  * Design rules:
  * - The orchestrator never calls the database directly — it uses tools.
@@ -21,16 +23,37 @@ import { agentSessions, agentMessages } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import type { SessionUser } from '@/lib/auth/types';
 import { searchHistoricalMaintenanceCases } from '../knowledge/service';
+import { resolveUserKnowledgeScope, type ResolvedScope } from '../knowledge/scope';
 import { createAgentAuditEvent } from '../audit';
-import { getDefaultProvider } from '../providers/registry';
 import type {
   CopilotRequest,
   CopilotResponse,
   CopilotMessage,
   CopilotSource,
 } from './types';
+import type { StepEmitter } from './steps';
 import type { HistoricalMaintenanceCase } from '../knowledge/types';
 import type { ModelMessage } from '../providers/types';
+import { getBestSkill } from '../skills/registry';
+import type { SkillDefinition } from '../skills/types';
+import { decideDelegation } from '../agents/registry';
+import { executeAgent } from '../agents/executor';
+import type { AgentResult } from '../agents/types';
+import { getSessionMemories, getLongTermMemories, createMemory } from '../memory/service';
+import type { MemoryEntry } from '../memory/types';
+import { resolveProviderForMessage } from '../routing/resolve';
+import {
+  initializeMCPServers,
+  isMCPInitialized,
+  prepareMCPToolsForModel,
+  buildMCPSystemPromptSection,
+  type PreparedMCPTools,
+} from '../mcp';
+import {
+  hydrateRuntimeAIConfig,
+  getEffectiveMCPConfig,
+} from '../settings/runtime-config';
+import { runModelWithTools, emitTextInChunks } from './tool-loop';
 import { getLogger } from '@/lib/logger';
 
 const log = getLogger('ai:orchestrator');
@@ -56,27 +79,263 @@ Rules:
 
 You are an assistant, not a replacement for the engineer's judgment.`;
 
+/** No-op emitter for non-streaming mode */
+const NOOP_EMIT: StepEmitter = () => {};
+
 /**
  * Process a copilot request: retrieve evidence, optionally call the model, return cited response.
+ *
+ * @param actor - The authenticated user
+ * @param request - The copilot request
+ * @param emit - Optional StepEmitter callback for streaming UI. If omitted, steps are not emitted.
  */
 export async function processCopilotRequest(
   actor: SessionUser,
   request: CopilotRequest,
+  emit?: StepEmitter,
 ): Promise<CopilotResponse> {
   const startTime = Date.now();
+  const step = emit || NOOP_EMIT;
 
   if (!actor.organizationId) {
+    step({ type: 'error', message: 'User has no organization — cannot use the copilot.' });
     throw new Error('User has no organization — cannot use the copilot.');
   }
 
-  // 1. Resolve or create session
-  const sessionId = await resolveSession(actor, request);
+  // ── Step 1: Resolve or create session ───────────────────────────────────────
+  step({ type: 'thinking', message: 'Starting copilot session...' });
 
-  // 2. Store the user message
+  const { sessionId, isNew } = await resolveSession(actor, request);
+  step({ type: 'session_resolved', sessionId, isNew });
+
+  // ── Step 2: Store the user message ──────────────────────────────────────────
   await storeMessage(sessionId, 'user', request.message);
 
-  // 3. Retrieve evidence from the knowledge service
-  const evidence = await searchHistoricalMaintenanceCases(actor, {
+  // ── Step 3: Resolve scope ───────────────────────────────────────────────────
+  step({ type: 'thinking', message: 'Resolving your access scope...' });
+
+  const scope = await resolveUserKnowledgeScope(actor);
+  const scopeLabel = describeScopeForUI(scope);
+  step({ type: 'scope_resolved', scope: scopeLabel });
+
+  // ── Step 3a: Load memory context & record structured entity context ─────────
+  let memoryContext = '';
+  try {
+    const [sessionMems, longTermMems] = await Promise.all([
+      getSessionMemories(actor, sessionId),
+      getLongTermMemories(actor),
+    ]);
+
+    // Record structured page entity context in session memory (never raw message text)
+    if (
+      request.context?.id &&
+      (request.context.type === 'device' ||
+        request.context.type === 'ticket' ||
+        request.context.type === 'maintenance_task')
+    ) {
+      const alreadyTracked = sessionMems.some(
+        (m) => m.category === 'investigation_context' && m.metadata?.contextId === request.context?.id,
+      );
+      if (!alreadyTracked) {
+        const entityLabel = request.context.label || request.context.id;
+        const created = await createMemory(actor, {
+          memoryType: 'session',
+          category: 'investigation_context',
+          sessionId,
+          content: `Investigating ${request.context.type.replace('_', ' ')}: ${entityLabel}`,
+          metadata: {
+            contextType: request.context.type,
+            contextId: request.context.id,
+          },
+        });
+        sessionMems.unshift(created);
+      }
+    }
+
+    memoryContext = buildMemoryContext(sessionMems, longTermMems);
+    if (sessionMems.length > 0 || longTermMems.length > 0) {
+      log.debug('Memory loaded', {
+        sessionMemories: sessionMems.length,
+        longTermMemories: longTermMems.length,
+      });
+    }
+  } catch (err: unknown) {
+    // Memory is non-critical — log and continue
+    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+    log.warn('Failed to load memory context', { error: errorMessage });
+  }
+
+  // ── Step 3b: Match skill ──────────────────────────────────────────────────
+  const activeSkill = getBestSkill(request.message, request.context?.type as any);
+  if (activeSkill) {
+    step({
+      type: 'thinking',
+      message: `Activated skill: ${activeSkill.name}`,
+    });
+    log.debug('Skill activated', { skillId: activeSkill.id, name: activeSkill.name });
+  }
+
+  // ── Step 3b′: Hydrate runtime AI config & initialize MCP servers ──────────
+  await hydrateRuntimeAIConfig();
+
+  let mcpPrepared: PreparedMCPTools | undefined;
+  const effectiveMcp = await getEffectiveMCPConfig();
+  if (effectiveMcp.enabled) {
+    try {
+      if (!isMCPInitialized()) {
+        step({ type: 'thinking', message: 'Connecting to external MCP tool servers...' });
+        await initializeMCPServers(effectiveMcp);
+      }
+      const prepared = prepareMCPToolsForModel();
+      if (prepared.llmTools.length > 0) {
+        mcpPrepared = prepared;
+        log.debug('MCP tools prepared for model', { count: prepared.llmTools.length });
+      }
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      log.error('MCP initialization failed — continuing without external tools', { error: errorMessage });
+    }
+  }
+
+  // ── Step 3c: Check agent delegation ─────────────────────────────────────────
+  const delegation = decideDelegation(request.message);
+
+  if (delegation.type === 'delegate') {
+    log.info('Delegating to subagents', {
+      agents: delegation.agents.map((a) => a.id),
+      reason: delegation.reason,
+    });
+
+    step({
+      type: 'thinking',
+      message: delegation.reason,
+    });
+
+    // Execute all delegated agents in parallel
+    const agentResults: AgentResult[] = [];
+
+    const agentPromises = delegation.agents.map(async (agent) => {
+      step({
+        type: 'agent_delegation',
+        agentId: agent.id,
+        agentName: agent.name,
+        reason: `Delegating to ${agent.name}`,
+      });
+
+      const agentStartTime = Date.now();
+      const result = await executeAgent(agent, {
+        actor,
+        message: request.message,
+        sessionId,
+        emit: step,
+        pageContext: request.context,
+        memoryContext: memoryContext || undefined,
+      });
+
+      step({
+        type: 'agent_result',
+        agentId: agent.id,
+        agentName: agent.name,
+        summary: `${agent.name} completed with ${result.toolResults.length} tool call${result.toolResults.length !== 1 ? 's' : ''}`,
+        toolsUsed: result.toolResults.map((r) => r.tool),
+        durationMs: Date.now() - agentStartTime,
+      });
+
+      return result;
+    });
+
+    const results = await Promise.all(agentPromises);
+    agentResults.push(...results);
+
+    // Aggregate results from all agents
+    const aggregatedContent = aggregateAgentResults(agentResults, delegation.agents);
+    const allSources = buildSourcesFromAgentResults(agentResults);
+    const latencyMs = Date.now() - startTime;
+
+    // Try to synthesize with model if available
+    let responseContent: string;
+    let modelId: string | undefined;
+
+    // Route to best model for synthesis
+    const routedProvider = resolveProviderForMessage({
+      message: request.message,
+      context: request.context,
+      skillId: activeSkill?.id,
+    });
+    const provider = routedProvider?.provider;
+    if (provider) {
+      try {
+        step({ type: 'analyzing', message: 'Synthesizing results from specialized agents...' });
+
+        const effectiveSystemPrompt = buildEffectiveSystemPrompt(activeSkill, memoryContext, mcpPrepared);
+
+        const synthMessages: ModelMessage[] = [
+          { role: 'system', content: `## Subagent Results\n\n${aggregatedContent}` },
+          { role: 'user', content: request.message },
+        ];
+
+        const synthResult = await runModelWithTools({
+          provider,
+          modelId: routedProvider?.modelId,
+          messages: synthMessages,
+          systemPrompt: effectiveSystemPrompt,
+          temperature: 0.3,
+          maxTokens: 2000,
+          mcpPrepared,
+          actor,
+          sessionId,
+          emit,
+        });
+        responseContent = synthResult.content;
+        modelId = synthResult.modelId;
+      } catch {
+        // Fallback to aggregated text
+        responseContent = aggregatedContent;
+        emitTextInChunks(step, responseContent);
+      }
+    } else {
+      responseContent = aggregatedContent;
+      emitTextInChunks(step, responseContent);
+    }
+
+    // Store and audit
+    await storeMessage(sessionId, 'assistant', responseContent, {
+      sourceRecordIds: agentResults.flatMap((r) => r.sourceRecordIds),
+      modelId,
+    });
+
+    await createAgentAuditEvent({
+      organizationId: actor.organizationId!,
+      userId: actor.id,
+      sessionId,
+      eventType: 'knowledge_search',
+      contextType: request.context?.type,
+      contextId: request.context?.id,
+      sourceRecordIds: agentResults.flatMap((r) => r.sourceRecordIds),
+      latencyMs,
+      metadata: {
+        query: request.message.substring(0, 200),
+        delegatedAgents: delegation.agents.map((a) => a.id),
+        skillId: activeSkill?.id,
+      },
+    });
+
+    step({ type: 'done', latencyMs, modelId });
+
+    return {
+      sessionId,
+      message: {
+        content: responseContent,
+        sources: allSources,
+        limitations: [],
+        modelId,
+        latencyMs,
+      },
+    };
+  }
+
+  // ── Step 4: Search knowledge base (direct handling) ─────────────────────────
+  const searchInput = {
     context: {
       currentDeviceId: request.context?.type === 'device' ? request.context.id : undefined,
       currentTicketId: request.context?.type === 'ticket' ? request.context.id : undefined,
@@ -86,38 +345,90 @@ export async function processCopilotRequest(
       text: request.message,
       limit: 5,
     },
+  };
+
+  step({
+    type: 'tool_start',
+    tool: 'search_maintenance_cases',
+    description: 'Searching historical maintenance records',
+    input: {
+      query: request.message.substring(0, 100),
+      ...(request.context?.type ? { contextType: request.context.type } : {}),
+      ...(request.context?.id ? { contextId: request.context.id } : {}),
+    },
   });
 
-  // 4. Build sources for citation
+  const searchStartTime = Date.now();
+  const evidence = await searchHistoricalMaintenanceCases(actor, searchInput);
+  const searchDurationMs = Date.now() - searchStartTime;
+
+  step({
+    type: 'tool_end',
+    tool: 'search_maintenance_cases',
+    summary: evidence.cases.length > 0
+      ? `Found ${evidence.cases.length} matching record${evidence.cases.length > 1 ? 's' : ''}`
+      : 'No matching records found',
+    durationMs: searchDurationMs,
+    output: {
+      count: evidence.cases.length,
+      devices: [...new Set(evidence.cases.map((c) => c.device.name))],
+    },
+  });
+
+  // ── Step 5: Build sources and limitations ───────────────────────────────────
   const sources = buildSources(evidence.cases);
 
-  // 5. Collect all limitations
   const allLimitations = new Set<string>();
   for (const c of evidence.cases) {
     for (const l of c.quality.limitations) {
       allLimitations.add(l);
     }
   }
+  const limitations = Array.from(allLimitations);
 
-  // 6. Try to use a model provider, or fall back to structured evidence
+  if (sources.length > 0) {
+    step({ type: 'sources', sources });
+  }
+  if (limitations.length > 0) {
+    step({ type: 'limitations', items: limitations });
+  }
+
+  // ── Step 6: Generate response ───────────────────────────────────────────────
   let responseContent: string;
   let modelId: string | undefined;
 
-  const provider = getDefaultProvider();
+  // Route to best model based on request classification
+  const routedProvider = resolveProviderForMessage({
+    message: request.message,
+    context: request.context,
+    skillId: activeSkill?.id,
+  });
+  const provider = routedProvider?.provider;
 
   if (provider) {
-    // Model is available — use it to summarize evidence
+    // Model is available
+    step({ type: 'analyzing', message: `Analyzing ${evidence.cases.length} maintenance record${evidence.cases.length !== 1 ? 's' : ''} with AI model...` });
+
     try {
-      const modelMessages = buildModelMessages(request.message, evidence.cases, request.context);
-      const modelResponse = await provider.generate({
+      const hasMCPTools = Boolean(mcpPrepared && mcpPrepared.llmTools.length > 0);
+      const modelMessages = buildModelMessages(request.message, evidence.cases, request.context, hasMCPTools);
+      const effectiveSystemPrompt = buildEffectiveSystemPrompt(activeSkill, memoryContext, mcpPrepared);
+
+      const loopResult = await runModelWithTools({
+        provider,
+        modelId: routedProvider?.modelId,
         messages: modelMessages,
-        systemPrompt: SYSTEM_PROMPT,
+        systemPrompt: effectiveSystemPrompt,
         temperature: 0.3,
         maxTokens: 1500,
+        mcpPrepared,
+        actor,
+        sessionId,
+        emit,
       });
 
-      responseContent = modelResponse.content;
-      modelId = modelResponse.modelId;
+      responseContent = loopResult.content;
+      modelId = loopResult.modelId;
 
       // Audit the model call
       await createAgentAuditEvent({
@@ -125,32 +436,39 @@ export async function processCopilotRequest(
         userId: actor.id,
         sessionId,
         eventType: 'model_call',
-        modelId: modelResponse.modelId,
+        modelId,
         sourceRecordIds: evidence.cases.map((c) => c.source.maintenanceRecordId),
         latencyMs: Date.now() - startTime,
         metadata: {
-          tokensUsed: modelResponse.usage?.totalTokens,
           casesProvided: evidence.cases.length,
+          skillId: activeSkill?.id,
+          routingSlot: routedProvider?.slot,
+          mcpToolCallsExecuted: loopResult.toolCallsExecuted,
+          mcpApprovalsProposed: loopResult.approvalsProposed,
         },
       });
     } catch (err: any) {
       log.error('Model call failed — falling back to structured evidence', err);
+      step({ type: 'error', message: 'AI model unavailable — showing structured evidence instead.' });
       responseContent = formatStructuredEvidence(evidence.cases, request.message);
+      emitTextInChunks(step, responseContent);
     }
   } else {
     // No model available — return structured evidence directly
+    step({ type: 'analyzing', message: `Formatting ${evidence.cases.length} maintenance record${evidence.cases.length !== 1 ? 's' : ''} as structured evidence...` });
     responseContent = formatStructuredEvidence(evidence.cases, request.message);
+    emitTextInChunks(step, responseContent);
   }
 
   const latencyMs = Date.now() - startTime;
 
-  // 7. Store the assistant response
+  // ── Step 7: Store the assistant response ────────────────────────────────────
   await storeMessage(sessionId, 'assistant', responseContent, {
     sourceRecordIds: evidence.cases.map((c) => c.source.maintenanceRecordId),
     modelId,
   });
 
-  // 8. Audit the knowledge search
+  // ── Step 8: Audit ───────────────────────────────────────────────────────────
   await createAgentAuditEvent({
     organizationId: actor.organizationId,
     userId: actor.id,
@@ -161,17 +479,21 @@ export async function processCopilotRequest(
     sourceRecordIds: evidence.cases.map((c) => c.source.maintenanceRecordId),
     latencyMs,
     metadata: {
-      query: request.message.substring(0, 200), // Truncate for audit
+      query: request.message.substring(0, 200),
       casesFound: evidence.cases.length,
+      skillId: activeSkill?.id,
     },
   });
+
+  // ── Step 9: Done ────────────────────────────────────────────────────────────
+  step({ type: 'done', latencyMs, modelId });
 
   return {
     sessionId,
     message: {
       content: responseContent,
       sources,
-      limitations: Array.from(allLimitations),
+      limitations,
       modelId,
       latencyMs,
     },
@@ -180,7 +502,12 @@ export async function processCopilotRequest(
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
-async function resolveSession(actor: SessionUser, request: CopilotRequest): Promise<string> {
+interface SessionResolution {
+  sessionId: string;
+  isNew: boolean;
+}
+
+async function resolveSession(actor: SessionUser, request: CopilotRequest): Promise<SessionResolution> {
   if (request.sessionId) {
     // Verify the session belongs to this user and organization
     const existing = await db.query.agentSessions.findFirst({
@@ -192,7 +519,7 @@ async function resolveSession(actor: SessionUser, request: CopilotRequest): Prom
       await db.update(agentSessions)
         .set({ updatedAt: new Date() })
         .where(eq(agentSessions.id, request.sessionId));
-      return request.sessionId;
+      return { sessionId: request.sessionId, isNew: false };
     }
     // Session not found or not owned — create new
     log.warn('Session not found or not authorized — creating new session', {
@@ -220,7 +547,7 @@ async function resolveSession(actor: SessionUser, request: CopilotRequest): Prom
     contextId: request.context?.id,
   });
 
-  return newSession.id;
+  return { sessionId: newSession.id, isNew: true };
 }
 
 async function storeMessage(
@@ -258,6 +585,7 @@ function buildModelMessages(
   userMessage: string,
   cases: HistoricalMaintenanceCase[],
   context?: CopilotRequest['context'],
+  hasMCPTools = false,
 ): ModelMessage[] {
   const messages: ModelMessage[] = [];
 
@@ -309,7 +637,9 @@ function buildModelMessages(
   } else {
     messages.push({
       role: 'system',
-      content: 'No historical maintenance cases matched the search. Tell the user no relevant records were found and suggest refining their query.',
+      content: hasMCPTools
+        ? 'No internal BEMMS historical maintenance cases matched this search. Note that internal records had no match, and use your external MCP tools if web search, web scraping, or configured filesystem documentation can help answer the engineer\'s question. Cite external sources clearly.'
+        : 'No historical maintenance cases matched the search. Tell the user no relevant records were found and suggest refining their query.',
     });
   }
 
@@ -365,4 +695,132 @@ function formatStructuredEvidence(
   }
 
   return output;
+}
+
+/**
+ * Aggregate results from multiple subagents into a single text block.
+ * Used by the Lead Agent to combine findings before model synthesis.
+ */
+function aggregateAgentResults(
+  results: AgentResult[],
+  agents: import('../agents/types').AgentDefinition[],
+): string {
+  let output = '';
+
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    const agent = agents[i];
+    output += `### ${agent?.name || `Agent ${i + 1}`}\n\n`;
+    output += result.content;
+    output += '\n\n';
+  }
+
+  return output;
+}
+
+/**
+ * Build CopilotSource[] from aggregated agent results.
+ * Deduplicates source record IDs across agents.
+ */
+function buildSourcesFromAgentResults(results: AgentResult[]): CopilotSource[] {
+  const seen = new Set<string>();
+  const sources: CopilotSource[] = [];
+
+  for (const result of results) {
+    for (const id of result.sourceRecordIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        sources.push({
+          type: 'maintenance_record',
+          id,
+          label: id,
+          url: `/maintenance/${id}`,
+        });
+      }
+    }
+  }
+
+  return sources;
+}
+
+/**
+ * Describe the resolved scope in human-readable form for the UI.
+ */
+function describeScopeForUI(scope: ResolvedScope): string {
+  if (scope.isUnrestricted) return 'Full organization access';
+  const parts: string[] = [];
+  if (scope.hospitalIds.length > 0) {
+    parts.push(`${scope.hospitalIds.length} hospital${scope.hospitalIds.length > 1 ? 's' : ''}`);
+  }
+  if (scope.departmentIds.length > 0) {
+    parts.push(`${scope.departmentIds.length} department${scope.departmentIds.length > 1 ? 's' : ''}`);
+  }
+  if (parts.length === 0) return 'Organization-wide access';
+  return parts.join(' → ');
+}
+
+
+/**
+ * Build the effective system prompt by combining:
+ * 1. Base SYSTEM_PROMPT
+ * 2. Active skill's system prompt addition (if any)
+ * 3. Memory context (session + long-term memories)
+ * 4. MCP external tools section (if any MCP tools are available)
+ */
+function buildEffectiveSystemPrompt(
+  activeSkill: SkillDefinition | undefined,
+  memoryContext: string,
+  mcpPrepared?: PreparedMCPTools,
+): string {
+  let prompt = SYSTEM_PROMPT;
+
+  if (activeSkill) {
+    prompt += `\n\n${activeSkill.systemPromptAddition}`;
+  }
+
+  if (memoryContext) {
+    prompt += `\n\n${memoryContext}`;
+  }
+
+  if (mcpPrepared && mcpPrepared.llmTools.length > 0) {
+    const mcpSection = buildMCPSystemPromptSection(mcpPrepared);
+    if (mcpSection) {
+      prompt += `\n\n${mcpSection}`;
+    }
+  }
+
+  return prompt;
+}
+
+/**
+ * Build a memory context block from session and long-term memories.
+ * Returns empty string if no memories are available.
+ */
+function buildMemoryContext(
+  sessionMemories: MemoryEntry[],
+  longTermMemories: MemoryEntry[],
+): string {
+  if (sessionMemories.length === 0 && longTermMemories.length === 0) {
+    return '';
+  }
+
+  let context = '## Memory Context\n\n';
+
+  if (sessionMemories.length > 0) {
+    context += '### Session Memory (current investigation)\n\n';
+    for (const mem of sessionMemories) {
+      context += `- **[${mem.category}]** ${mem.content}\n`;
+    }
+    context += '\n';
+  }
+
+  if (longTermMemories.length > 0) {
+    context += '### Long-term Memory (user preferences & policies)\n\n';
+    for (const mem of longTermMemories) {
+      context += `- **[${mem.category}]** ${mem.content}\n`;
+    }
+    context += '\n';
+  }
+
+  return context;
 }
