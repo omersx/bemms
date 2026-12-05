@@ -17,6 +17,8 @@ project-docs/
 project-docs/**
 scratch/
 scratch/**
+test-report-issues/
+test-report-issues/**
 backups/
 hospital_demo_devices.csv
 

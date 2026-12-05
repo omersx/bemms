@@ -59,3 +59,6 @@ ehthumbs.db
 *.swp
 *.swo
 
+
+# Staging QA reports & screenshots
+test-report-issues/

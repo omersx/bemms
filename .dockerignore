@@ -14,6 +14,8 @@ project-docs/
 project-docs/**
 scratch/
 scratch/**
+test-report-issues/
+test-report-issues/**
 
 # Local environment secrets
 .env*
