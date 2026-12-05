@@ -76,6 +76,9 @@ export const resolveTicketSchema = z.object({
   resolutionSummary: z.string().min(10, 'Resolution summary must be at least 10 characters').max(2000),
   finalDeviceStatusCode: z.enum(RESOLUTION_DEVICE_STATUSES),
   limitationsNote: z.string().max(1000).optional(),
+  partsCostUsd: z.number().min(0).max(1000000).optional(),
+  laborCostUsd: z.number().min(0).max(1000000).optional(),
+  partName: z.string().max(200).optional(),
   signaturePassword: z.string().min(1, 'Password is required to sign ticket resolution').optional(),
   signatureComments: z.string().max(500).optional(),
 });
@@ -97,6 +100,10 @@ export const reopenTicketSchema = z.object({
 export const createTicketCommentSchema = z.object({
   body: z.string().min(1).max(5000),
   visibility: z.enum(['public', 'internal']).default('public'),
+});
+
+export const requestClarificationSchema = z.object({
+  question: z.string().min(5, 'Please enter a clarification question (minimum 5 characters)').max(2000),
 });
 
 export const ticketStatusTransitionSchema = z.object({

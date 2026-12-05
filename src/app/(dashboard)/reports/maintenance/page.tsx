@@ -24,11 +24,16 @@ export default async function MaintenanceComplianceReportPage({ searchParams }: 
 
   const data = await getMaintenanceComplianceReport(filters as any);
 
+  const complianceDisplay =
+    data?.complianceRate !== null && data?.complianceRate !== undefined
+      ? `${data.complianceRate.toFixed(1)}%`
+      : '—';
+
   const summaryItems = [
     { label: 'Total Scheduled', value: data?.totalScheduled || 0, icon: Calendar },
     { label: 'Completed', value: data?.completed || 0, icon: CheckCircle, color: 'text-green-600' },
     { label: 'Overdue', value: data?.overdue || 0, icon: AlertTriangle, color: 'text-red-600' },
-    { label: 'Compliance Rate', value: `${(data?.complianceRate || 0).toFixed(1)}%`, icon: Percent, color: 'text-primary' },
+    { label: 'Compliance Rate', value: complianceDisplay, icon: Percent, color: 'text-primary' },
   ];
 
   return (
@@ -64,11 +69,11 @@ export default async function MaintenanceComplianceReportPage({ searchParams }: 
             <div className="w-full bg-secondary rounded-full h-4">
               <div 
                 className="bg-primary h-4 rounded-full transition-all" 
-                style={{ width: `${Math.min(100, Math.max(0, data.complianceRate))}%` }} 
+                style={{ width: `${Math.min(100, Math.max(0, data.complianceRate ?? 0))}%` }} 
               />
             </div>
             <p className="text-xs text-muted-foreground mt-2 text-right">
-              {data.complianceRate.toFixed(1)}% Completed
+              {complianceDisplay} Completed
             </p>
           </div>
 

@@ -105,7 +105,7 @@ export default async function WorkloadReportPage({ searchParams }: { searchParam
                   <TableHead className="text-right">Assigned</TableHead>
                   <TableHead className="text-right text-green-600">Completed</TableHead>
                   <TableHead className="text-right text-red-600">P1 Critical</TableHead>
-                  <TableHead className="text-right">PM Rate</TableHead>
+                  <TableHead className="text-right">Completion Rate</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

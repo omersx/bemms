@@ -68,11 +68,11 @@ export default async function InventoryReportPage({ searchParams }: { searchPara
             {data.map((item) => (
               <Card key={String(item.groupId)}>
                 <CardContent className="p-4 space-y-2">
-                  <div className="font-semibold">{item.groupId || 'Unknown Group'}</div>
+                  <div className="font-semibold">{item.groupName || item.groupId || 'Unknown Group'}</div>
                   <div className="text-sm grid grid-cols-2 gap-2">
                     <span className="text-green-600">Operational: {item.operationalCount}</span>
                     <span className="text-yellow-600">Maintenance: {item.maintenanceCount}</span>
-                    <span className="text-red-600">Out of Service: {item.decommissionedCount}</span>
+                    <span className="text-red-600">Out of Service: {item.outOfServiceCount}</span>
                     <span className="font-medium text-foreground">Total: {item.totalCount}</span>
                   </div>
                 </CardContent>
@@ -94,10 +94,10 @@ export default async function InventoryReportPage({ searchParams }: { searchPara
               <TableBody>
                 {data.map((item) => (
                   <TableRow key={String(item.groupId)}>
-                    <TableCell className="font-medium">{item.groupId || 'Unknown Group'}</TableCell>
+                    <TableCell className="font-medium">{item.groupName || item.groupId || 'Unknown Group'}</TableCell>
                     <TableCell className="text-right text-green-600">{item.operationalCount}</TableCell>
                     <TableCell className="text-right text-yellow-600">{item.maintenanceCount}</TableCell>
-                    <TableCell className="text-right text-red-600">{item.decommissionedCount}</TableCell>
+                    <TableCell className="text-right text-red-600">{item.outOfServiceCount}</TableCell>
                     <TableCell className="text-right font-bold">{item.totalCount}</TableCell>
                   </TableRow>
                 ))}

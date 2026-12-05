@@ -294,7 +294,9 @@ export async function processCopilotRequest(
         emitTextInChunks(step, responseContent);
       }
     } else {
-      responseContent = aggregatedContent;
+      const canConfigure = canActorConfigureCopilot(actor);
+      const notice = `No AI model provider is connected — showing collected results directly. ${buildNoProviderNotice(canConfigure)}\n\n`;
+      responseContent = notice + aggregatedContent;
       emitTextInChunks(step, responseContent);
     }
 
@@ -450,13 +452,26 @@ export async function processCopilotRequest(
     } catch (err: any) {
       log.error('Model call failed — falling back to structured evidence', err);
       step({ type: 'error', message: 'AI model unavailable — showing structured evidence instead.' });
-      responseContent = formatStructuredEvidence(evidence.cases, request.message);
+      responseContent = formatStructuredEvidence(evidence.cases, request.message, {
+        reason: 'model_error',
+        canConfigureProvider: canActorConfigureCopilot(actor),
+      });
       emitTextInChunks(step, responseContent);
     }
   } else {
-    // No model available — return structured evidence directly
-    step({ type: 'analyzing', message: `Formatting ${evidence.cases.length} maintenance record${evidence.cases.length !== 1 ? 's' : ''} as structured evidence...` });
-    responseContent = formatStructuredEvidence(evidence.cases, request.message);
+    // No model available — return structured evidence or setup guidance directly
+    const canConfigureProvider = canActorConfigureCopilot(actor);
+    step({
+      type: 'analyzing',
+      message:
+        evidence.cases.length > 0
+          ? `No AI model connected — formatting ${evidence.cases.length} matching maintenance record${evidence.cases.length !== 1 ? 's' : ''}...`
+          : 'No AI model provider connected — preparing setup guidance...',
+    });
+    responseContent = formatStructuredEvidence(evidence.cases, request.message, {
+      reason: 'no_provider',
+      canConfigureProvider,
+    });
     emitTextInChunks(step, responseContent);
   }
 
@@ -648,19 +663,44 @@ function buildModelMessages(
   return messages;
 }
 
+function canActorConfigureCopilot(actor: SessionUser): boolean {
+  return (actor.roles || []).some((r) => r === 'SYS_ADMIN' || r === 'ORG_ADMIN');
+}
+
+function buildNoProviderNotice(canConfigureProvider: boolean): string {
+  return canConfigureProvider
+    ? 'To enable conversational AI responses, connect a model provider in Administration → AI Copilot (/admin/copilot).'
+    : 'Ask your system administrator to connect an AI model provider in Administration → AI Copilot.';
+}
+
+export interface StructuredEvidenceOptions {
+  reason?: 'no_provider' | 'model_error';
+  canConfigureProvider?: boolean;
+}
+
 /**
- * Format evidence as structured text when no model is available.
- * This provides useful results even without an LLM.
+ * Format evidence as structured text when no model is available or a model call fails.
+ * Provides clear setup guidance when no provider is configured, plus any matching records.
  */
-function formatStructuredEvidence(
+export function formatStructuredEvidence(
   cases: HistoricalMaintenanceCase[],
   query: string,
+  options?: StructuredEvidenceOptions,
 ): string {
+  const reason = options?.reason ?? 'no_provider';
+  const canConfigureProvider = options?.canConfigureProvider ?? false;
+
   if (cases.length === 0) {
-    return `No historical maintenance cases matched your query: "${query}"\n\nTry broadening your search or checking different terms.`;
+    if (reason === 'model_error') {
+      return `The AI model is temporarily unavailable, and no historical maintenance cases matched your query: "${query}"\n\nTry broadening your search or checking different terms.`;
+    }
+    return `No AI model provider is connected yet, so Engineering Copilot is running in record-search mode.\n\nNo historical maintenance cases matched "${query}".\n\n${buildNoProviderNotice(canConfigureProvider)}`;
   }
 
-  let output = `Found **${cases.length} historical maintenance case${cases.length > 1 ? 's' : ''}** matching your query.\n\n`;
+  let output =
+    reason === 'no_provider'
+      ? `No AI model provider is connected — showing **${cases.length} matching historical maintenance case${cases.length > 1 ? 's' : ''}** directly.\n${buildNoProviderNotice(canConfigureProvider)}\n\n`
+      : `Found **${cases.length} historical maintenance case${cases.length > 1 ? 's' : ''}** matching your query.\n\n`;
 
   for (let i = 0; i < cases.length; i++) {
     const c = cases[i];

@@ -31,6 +31,7 @@ import {
   getEffectiveMCPConfig,
   hydrateRuntimeAIConfig,
   invalidateRuntimeAIConfig,
+  isCopilotModelConfigured,
 } from '../settings/runtime-config';
 
 describe('Runtime AI Config Hydration', () => {
@@ -187,5 +188,28 @@ describe('Runtime AI Config Hydration', () => {
     expect(mcp.servers[0].name).toBe('Brave Search (Env Override)');
     expect(mcp.servers[0].env).toEqual({ BRAVE_API_KEY: 'BSA-from-db-secret' });
     expect(mcp.servers[0].blockedTools).toEqual(['dangerous_tool']);
+  });
+
+  it('reports whether a copilot model provider is configured across DB, slots, and env', async () => {
+    mockDb.query.aiSystemConfig.findFirst.mockResolvedValue(null);
+    expect(await isCopilotModelConfigured(true)).toBe(false);
+
+    mockDb.query.aiSystemConfig.findFirst.mockResolvedValue({
+      configKey: 'default',
+      defaultProvider: 'openai',
+      defaultModel: 'gpt-4o-mini',
+      routingSlots: null,
+    });
+    expect(await isCopilotModelConfigured(true)).toBe(true);
+
+    mockDb.query.aiSystemConfig.findFirst.mockResolvedValue({
+      configKey: 'default',
+      defaultProvider: null,
+      defaultModel: null,
+      routingSlots: {
+        fast: { enabled: true, providerId: 'google', modelId: 'gemini-2.0-flash' },
+      },
+    });
+    expect(await isCopilotModelConfigured(true)).toBe(true);
   });
 });

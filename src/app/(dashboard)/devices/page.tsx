@@ -1,7 +1,11 @@
+import { auth } from "@/lib/auth"
+import { hasRole } from "@/lib/auth/rbac"
 import { getDevices } from "@/lib/actions/devices"
+import { getDepartments } from "@/lib/actions/departments"
 import { PageHeader } from "@/components/shared/page-header"
 import { DataTable } from "@/components/shared/data-table"
 import { DeviceStatusBadge, CriticalityBadge } from "@/components/devices/device-badges"
+import { DeviceFiltersBar } from "@/components/devices/device-filters-bar"
 import { Button } from "@/components/ui/button"
 import { Plus, QrCode } from "lucide-react"
 import Link from "next/link"
@@ -9,9 +13,35 @@ import { getTranslations } from "next-intl/server"
 
 export const dynamic = 'force-dynamic'
 
-export default async function DevicesPage() {
-  const result = await getDevices()
+export default async function DevicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; departmentId?: string; search?: string }>
+}) {
+  const resolvedParams = await searchParams
+  const status = typeof resolvedParams.status === "string" ? resolvedParams.status : undefined
+  const departmentId = typeof resolvedParams.departmentId === "string" ? resolvedParams.departmentId : undefined
+  const search = typeof resolvedParams.search === "string" ? resolvedParams.search : undefined
+
+  const session = await auth()
+  const sessionUser = session?.user as { roles?: string[]; organizationId?: string | null } | undefined
+  const roles = sessionUser?.roles || []
+  const canAddDevice = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG')
+  const isDepartmentScopedOnly =
+    hasRole(roles, 'STAFF', 'DEPT_MGR') &&
+    !hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG', 'BIOMED_TECH', 'AUDITOR')
+
+  const [result, deptsResult] = await Promise.all([
+    getDevices({ status, departmentId, search, pageSize: 100 }),
+    !isDepartmentScopedOnly && sessionUser?.organizationId
+      ? getDepartments({ organizationId: sessionUser.organizationId })
+      : Promise.resolve({ success: true, data: [] }),
+  ])
+
   const devicesList = (result?.success && Array.isArray(result.data)) ? result.data : []
+  const departmentsList = (deptsResult?.success && Array.isArray(deptsResult.data))
+    ? (deptsResult.data as { id: string; name: string }[])
+    : []
   const t = await getTranslations("devices")
   const tc = await getTranslations("common")
 
@@ -61,14 +91,23 @@ export default async function DevicesPage() {
               {t("qr.scanQr")}
             </Link>
           </Button>
-          <Button asChild>
-            <Link href="/devices/new">
-              <Plus className="w-4 h-4 me-2" />
-              {t("addDevice")}
-            </Link>
-          </Button>
+          {canAddDevice && (
+            <Button asChild>
+              <Link href="/devices/new">
+                <Plus className="w-4 h-4 me-2" />
+                {t("addDevice")}
+              </Link>
+            </Button>
+          )}
         </div>
       </PageHeader>
+
+      <DeviceFiltersBar
+        departments={departmentsList}
+        currentStatus={status}
+        currentDepartmentId={departmentId}
+        showDepartmentFilter={!isDepartmentScopedOnly}
+      />
 
       <DataTable
         data={devicesList}

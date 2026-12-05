@@ -1,17 +1,19 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, Suspense } from 'react'
 import { signIn } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { useTranslations } from 'next-intl'
+import { getSafeCallbackUrl } from '@/lib/auth/safe-redirect'
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const t = useTranslations('auth')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -45,7 +47,9 @@ export default function LoginPage() {
           setError(t('errors.invalidCredentials'))
         }
       } else {
-        router.push('/dashboard')
+        const target = getSafeCallbackUrl(searchParams.get('callbackUrl'))
+        router.push(target)
+        router.refresh()
       }
     } catch {
       setError(t('errors.generic'))
@@ -133,5 +137,13 @@ export default function LoginPage() {
         </CardFooter>
       </form>
     </Card>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading...</div>}>
+      <LoginFormContent />
+    </Suspense>
   )
 }

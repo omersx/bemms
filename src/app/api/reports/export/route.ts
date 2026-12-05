@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth, requirePermission } from '@/lib/auth/rbac';
+import { AuthorizationError, getHttpStatusForError, requireAuth, requirePermission } from '@/lib/auth/rbac';
 import { getInventoryReport, getTicketPerformanceReport, getCostReport, getWorkloadReport } from '@/lib/actions/reports';
 import { generateCSV, formatReportMetadata } from '@/lib/utils/export';
 import { saveReportToHistory } from '@/lib/actions/report-history';
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       const results = await getInventoryReport(filters as any);
       data = results;
       columns = [
-        { key: 'groupId', header: 'Group' },
+        { key: 'groupName', header: 'Group' },
         { key: 'totalCount', header: 'Total Devices' },
         { key: 'operationalCount', header: 'Operational' },
         { key: 'maintenanceCount', header: 'Under Maintenance' },
@@ -45,10 +45,13 @@ export async function GET(req: NextRequest) {
       ];
     } else if (reportType === 'costs') {
       const results = await getCostReport(filters as any);
-      data = results.byCostType;
+      data = results.byCostType.map((c) => ({
+        ...c,
+        totalAmount: ((c.totalAmount || 0) / 100).toFixed(2),
+      }));
       columns = [
         { key: 'costType', header: 'Cost Type' },
-        { key: 'totalAmount', header: 'Total Amount' },
+        { key: 'totalAmount', header: 'Total Amount (USD)' },
         { key: 'count', header: 'Record Count' }
       ];
     } else if (reportType === 'workload') {
@@ -95,8 +98,14 @@ export async function GET(req: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('Export error:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    const status = getHttpStatusForError(error);
+    if (!(error instanceof AuthorizationError)) {
+      console.error('Export error:', error);
+    }
+    return NextResponse.json(
+      { error: error?.message || 'Internal Server Error' },
+      { status }
+    );
   }
 }
 

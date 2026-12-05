@@ -11,6 +11,7 @@ import {
   resumeTicketWork,
   reopenTicket,
   updateTicketDeviceStatus,
+  requestTicketClarification,
 } from "@/lib/actions/tickets"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -43,6 +44,7 @@ import {
   Wrench,
   RotateCcw,
   AlertTriangle,
+  MessageCircleQuestion,
 } from "lucide-react"
 
 interface TicketActionButtonsProps {
@@ -61,11 +63,15 @@ export function TicketActionButtons({
   currentDeviceStatus,
 }: TicketActionButtonsProps) {
   const canAccept = ["new", "acknowledged", "in_triage", "waiting_requester"].includes(statusCode)
+  const canRequestClarification = ["new", "acknowledged", "in_triage", "in_progress"].includes(statusCode)
 
   return (
     <div className="flex items-center gap-2 flex-wrap">
       {canAccept && (
         <AcceptButton ticketId={ticketId} />
+      )}
+      {canRequestClarification && (
+        <RequestClarificationDialog ticketId={ticketId} ticketNumber={ticketNumber} />
       )}
       {statusCode === "in_progress" && (
         <>
@@ -146,6 +152,10 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
   const [summary, setSummary] = useState("")
   const [deviceStatus, setDeviceStatus] = useState("operational")
   const [limitationsNote, setLimitationsNote] = useState("")
+  const [showCosts, setShowCosts] = useState(false)
+  const [partsCost, setPartsCost] = useState("")
+  const [laborCost, setLaborCost] = useState("")
+  const [partName, setPartName] = useState("")
   const [password, setPassword] = useState("")
   const [comments, setComments] = useState("")
 
@@ -160,11 +170,17 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
       return
     }
 
+    const parsedParts = partsCost ? parseFloat(partsCost) : undefined
+    const parsedLabor = laborCost ? parseFloat(laborCost) : undefined
+
     setLoading(true)
     const result = await resolveTicket(ticketId, {
       resolutionSummary: summary.trim(),
       finalDeviceStatusCode: deviceStatus,
       limitationsNote: deviceStatus === "operational_with_limitations" ? limitationsNote.trim() || undefined : undefined,
+      partsCostUsd: parsedParts !== undefined && !isNaN(parsedParts) && parsedParts >= 0 ? parsedParts : undefined,
+      laborCostUsd: parsedLabor !== undefined && !isNaN(parsedLabor) && parsedLabor >= 0 ? parsedLabor : undefined,
+      partName: partName.trim() || undefined,
       signaturePassword: password,
       signatureComments: comments.trim() || undefined,
     })
@@ -174,6 +190,10 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
       setOpen(false)
       setSummary("")
       setLimitationsNote("")
+      setShowCosts(false)
+      setPartsCost("")
+      setLaborCost("")
+      setPartName("")
       setPassword("")
       setComments("")
       router.refresh()
@@ -275,6 +295,57 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
               </p>
             </div>
           )}
+
+          {/* Optional Repair Cost Entry (collapsed by default to keep resolution simple) */}
+          <div className="border rounded-md p-2.5 bg-muted/20">
+            <button
+              type="button"
+              onClick={() => setShowCosts(!showCosts)}
+              className="text-xs font-medium text-primary hover:underline flex items-center justify-between w-full"
+            >
+              <span>{showCosts ? "Hide Repair Costs" : "+ Add Parts / Labor Cost (Optional)"}</span>
+            </button>
+            {showCosts && (
+              <div className="grid grid-cols-2 gap-2.5 mt-2.5">
+                <div>
+                  <Label htmlFor="resolvePartsCost" className="text-xs">Parts Cost (USD)</Label>
+                  <Input
+                    id="resolvePartsCost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={partsCost}
+                    onChange={(e) => setPartsCost(e.target.value)}
+                    className="mt-1 h-8 text-xs"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="resolveLaborCost" className="text-xs">Labor Cost (USD)</Label>
+                  <Input
+                    id="resolveLaborCost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={laborCost}
+                    onChange={(e) => setLaborCost(e.target.value)}
+                    className="mt-1 h-8 text-xs"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Label htmlFor="resolvePartName" className="text-xs">Part Replaced (Optional)</Label>
+                  <Input
+                    id="resolvePartName"
+                    placeholder="e.g. Power supply board"
+                    value={partName}
+                    onChange={(e) => setPartName(e.target.value)}
+                    className="mt-1 h-8 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Legal Attestation Statement */}
           <div className="rounded-md bg-emerald-50/50 dark:bg-emerald-950/30 p-3 border border-emerald-200/60 text-xs text-emerald-950 dark:text-emerald-200">
@@ -870,6 +941,97 @@ function ReopenDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumb
           >
             <RotateCcw className="w-4 h-4" />
             {loading ? "Reopening..." : "Resume Work"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ── Request Clarification Dialog (Waiting for Requester) ───────────────────────
+
+function RequestClarificationDialog({
+  ticketId,
+  ticketNumber,
+}: {
+  ticketId: string
+  ticketNumber?: string
+}) {
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [question, setQuestion] = useState("")
+
+  const handleRequest = async () => {
+    if (question.trim().length < 5) {
+      toast.error("Please enter a clarification question (minimum 5 characters)")
+      return
+    }
+
+    setLoading(true)
+    const result = await requestTicketClarification(ticketId, {
+      question: question.trim(),
+    })
+
+    if (result?.success) {
+      toast.success("Clarification requested — ticket status set to Waiting for Requester")
+      setOpen(false)
+      setQuestion("")
+      router.refresh()
+    } else {
+      toast.error((result as any)?.error || "Failed to request clarification")
+    }
+    setLoading(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+        >
+          <MessageCircleQuestion className="w-4 h-4 text-amber-600" />
+          Request Clarification
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <div className="flex items-center gap-2">
+            <MessageCircleQuestion className="w-5 h-5 text-amber-600" />
+            <DialogTitle>Request Ward Clarification</DialogTitle>
+          </div>
+          <DialogDescription>
+            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Ask the clinical requester a question and set status to Waiting for Requester.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 py-2">
+          <div>
+            <Label htmlFor="clarificationQuestion">Question for Ward Staff *</Label>
+            <Textarea
+              id="clarificationQuestion"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="e.g. Which bed/bay is the monitor currently in, and does the alarm trigger on AC power?"
+              rows={3}
+              className="mt-1.5 text-sm"
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleRequest}
+            disabled={loading || question.trim().length < 5}
+            className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
+          >
+            <MessageCircleQuestion className="w-4 h-4" />
+            {loading ? "Sending..." : "Send Question"}
           </Button>
         </DialogFooter>
       </DialogContent>

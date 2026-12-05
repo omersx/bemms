@@ -100,7 +100,17 @@
     "escalated": "تم التصعيد",
     "deferred": "مؤجل",
     "acknowledged": "تم الاطلاع",
-    "reopened": "أعيد فتحه"
+    "reopened": "أعيد فتحه",
+    "operational": "تشغيلي",
+    "operationalWithLimitations": "تشغيلي بقيود",
+    "underMaintenance": "تحت الصيانة",
+    "underRepair": "قيد الإصلاح",
+    "awaitingRelease": "بانتظار الإفراج",
+    "outOfService": "خارج الخدمة",
+    "standby": "احتياطي",
+    "decommissioned": "مكهن",
+    "inTriage": "قيد الفرز",
+    "waitingRequester": "بانتظار رد المبلغ"
   },
   "priority": {
     "critical": "حرج للغاية",

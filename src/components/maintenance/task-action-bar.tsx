@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -404,29 +403,21 @@ export function TaskActionBar({
           </>
         )}
 
-        {/* State: WORK_COMPLETE -> Sign & Submit Link and Action */}
+        {/* State: WORK_COMPLETE -> Sign & Submit Action */}
         {statusCode === "work_complete" && (
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setError(null)
-                setSignDialogOpen(true)
-              }}
-              disabled={isPending}
-              className="bg-cyan-700 hover:bg-cyan-800 text-white gap-1.5 shadow-sm"
-            >
-              <FileSignature className="h-4 w-4" />
-              Sign & Submit
-            </Button>
-            <Button variant="outline" size="sm" asChild>
-              <Link href={`/maintenance/tasks/${taskId}/sign`} className="gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                Sign Page
-              </Link>
-            </Button>
-          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setError(null)
+              setSignDialogOpen(true)
+            }}
+            disabled={isPending}
+            className="bg-cyan-700 hover:bg-cyan-800 text-white gap-1.5 shadow-sm"
+          >
+            <FileSignature className="h-4 w-4" />
+            Sign & Submit
+          </Button>
         )}
 
         {/* State: AWAITING_REVIEW -> Review Work */}

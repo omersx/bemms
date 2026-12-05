@@ -16,8 +16,14 @@ import {
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
+import {
+  computeResponsiveQrBox,
+  getQrScanNavigationTarget,
+  parseQrCameraError,
+} from "@/lib/utils/qr-scanner"
 import { playQrBeep, unlockAudio } from "@/lib/utils/sound"
-import { useLocale, useTranslations } from "next-intl"
+import { useLocale } from "next-intl"
 
 interface CameraDevice {
   id: string
@@ -28,7 +34,6 @@ export function QrCameraScanner() {
   const router = useRouter()
   const locale = useLocale()
   const isArabic = locale === "ar"
-  const t = useTranslations("devices")
   const [isScanning, setIsScanning] = React.useState(false)
   const [isStarting, setIsStarting] = React.useState(false)
   const [isProcessingFile, setIsProcessingFile] = React.useState(false)
@@ -55,27 +60,39 @@ export function QrCameraScanner() {
       playQrBeep()
       toast.success(isArabic ? "تم اكتشاف رمز QR بنجاح!" : "QR Code detected!")
 
-      const cleanText = decodedText.trim()
-
-      // 1. Full URL containing /scan/
-      if (cleanText.includes("/scan/")) {
-        const parts = cleanText.split("/scan/")
-        const code = parts[parts.length - 1].split("?")[0].replace(/\/$/, "")
-        router.push(`/scan/${code}`)
-        return
-      }
-
-      // 2. Direct opaque reference (e.g. dv_xxx)
-      if (cleanText.startsWith("dv_")) {
-        router.push(`/scan/${cleanText}`)
-        return
-      }
-
-      // 3. Fallback: Search by asset number
-      router.push(`/devices?search=${encodeURIComponent(cleanText)}`)
+      router.push(getQrScanNavigationTarget(decodedText))
     },
-    [router, isScanning]
+    [router, isScanning, isArabic]
   )
+
+  // Request camera permission synchronously inside the user gesture before starting Html5Qrcode
+  const requestCameraPermission = async (): Promise<void> => {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      throw new Error("HTTPS required: secure context missing")
+    }
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Camera API not supported in this browser")
+    }
+
+    let preflightStream: MediaStream | null = null
+    try {
+      preflightStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      })
+    } catch (err: any) {
+      if (err?.name === "OverconstrainedError" || err?.name === "NotFoundError") {
+        preflightStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        })
+      } else {
+        throw err
+      }
+    } finally {
+      preflightStream?.getTracks().forEach((track) => track.stop())
+    }
+  }
 
   // Start camera scanning with direct Html5Qrcode API
   const startCamera = async (cameraConfig?: any) => {
@@ -84,6 +101,11 @@ export function QrCameraScanner() {
     unlockAudio()
 
     try {
+      // Trigger browser permission dialog directly inside the click gesture
+      if (!cameraConfig) {
+        await requestCameraPermission()
+      }
+
       const { Html5Qrcode } = await import("html5-qrcode")
 
       // Clean up any lingering instance
@@ -102,35 +124,58 @@ export function QrCameraScanner() {
       scannerInstanceRef.current = html5QrCode
 
       // Discover cameras on device for switcher support
+      let detectedCameras: CameraDevice[] = []
       try {
-        const detectedCameras = await Html5Qrcode.getCameras()
-        if (detectedCameras && detectedCameras.length > 0) {
-          setCameras(
-            detectedCameras.map((cam) => ({
-              id: cam.id,
-              label: cam.label || `Camera ${detectedCameras.indexOf(cam) + 1}`,
-            }))
-          )
+        const list = await Html5Qrcode.getCameras()
+        if (list && list.length > 0) {
+          detectedCameras = list.map((cam, idx) => ({
+            id: cam.id,
+            label: cam.label || `Camera ${idx + 1}`,
+          }))
+          setCameras(detectedCameras)
         }
       } catch {
-        // Camera enumeration may be restricted before permission is granted
+        // Camera enumeration may fail if device hides labels; proceed with constraint start
       }
 
-      // Default to rear/environment camera on phones
-      const config = cameraConfig || { facingMode: "environment" }
+      const scanConfig = {
+        fps: 15,
+        qrbox: (vw: number, vh: number) => computeResponsiveQrBox(vw, vh),
+        aspectRatio: 1.0,
+      }
 
-      await html5QrCode.start(
-        config,
-        {
-          fps: 15,
-          qrbox: { width: 240, height: 240 },
-          aspectRatio: 1.0,
-        },
-        (decodedText) => handleScanSuccess(decodedText),
-        () => {
-          // Frame-by-frame parse failures are expected until QR is aligned
+      // Default to rear/environment camera on phones, falling back to front/first camera if needed
+      const primaryConfig = cameraConfig || { facingMode: "environment" }
+      try {
+        await html5QrCode.start(
+          primaryConfig,
+          scanConfig,
+          (decodedText) => handleScanSuccess(decodedText),
+          () => {
+            // Frame-by-frame parse failures are expected until QR is aligned
+          }
+        )
+      } catch (startErr: any) {
+        const errName = startErr?.name || ""
+        const shouldFallback =
+          !cameraConfig &&
+          (errName === "OverconstrainedError" ||
+            errName === "NotFoundError" ||
+            String(startErr).includes("NotFoundError") ||
+            String(startErr).includes("OverconstrainedError"))
+
+        if (!shouldFallback) {
+          throw startErr
         }
-      )
+
+        const fallbackConfig = detectedCameras[0]?.id || { facingMode: "user" }
+        await html5QrCode.start(
+          fallbackConfig,
+          scanConfig,
+          (decodedText) => handleScanSuccess(decodedText),
+          () => {}
+        )
+      }
 
       setIsScanning(true)
       setIsStarting(false)
@@ -142,14 +187,9 @@ export function QrCameraScanner() {
       } catch {
         setHasTorch(false)
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Camera start error:", err)
-      const message =
-        err?.name === "NotAllowedError" || err?.message?.includes("Permission")
-          ? "Camera permission was denied. Please allow camera access in your browser or upload a QR image below."
-          : err?.message || "Failed to start camera. Please check camera permissions or upload an image."
-
-      setErrorMsg(message)
+      setErrorMsg(parseQrCameraError(err, isArabic))
       setIsScanning(false)
       setIsStarting(false)
     }
@@ -260,13 +300,25 @@ export function QrCameraScanner() {
         onChange={handleFileUpload}
       />
 
-      {/* Scanner Viewport Card */}
-      <div className="relative aspect-square max-w-sm mx-auto bg-muted/40 rounded-2xl flex flex-col items-center justify-center border-2 border-dashed border-border/80 overflow-hidden shadow-sm">
+      {/* Scanner Viewport Card — grows naturally when idle/error so buttons never clip */}
+      <div
+        className={cn(
+          "relative w-full max-w-sm mx-auto bg-muted/40 rounded-2xl flex flex-col items-center justify-center border-2 border-dashed border-border/80 overflow-hidden shadow-sm",
+          isScanning ? "aspect-square" : "min-h-[340px]"
+        )}
+      >
+        {/* Keep reader element mounted so Html5Qrcode always finds non-zero bounds */}
+        <div
+          id="bemms-qr-reader"
+          className={
+            isScanning
+              ? "w-full h-full relative [&_video]:!w-full [&_video]:!h-full [&_video]:!object-cover"
+              : "absolute inset-0 w-full h-full opacity-0 pointer-events-none"
+          }
+        />
+
         {isScanning ? (
           <>
-            {/* The clean video element rendered by Html5Qrcode */}
-            <div id="bemms-qr-reader" className="w-full h-full relative" />
-
             {/* Custom High-Tech Medical HUD Overlay */}
             <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-between p-6 z-10">
               {/* Top status badge */}
@@ -297,9 +349,9 @@ export function QrCameraScanner() {
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
-            <div className="h-16 w-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-inner">
-              <QrCode className="w-8 h-8" />
+          <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
+            <div className="h-14 w-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-inner shrink-0">
+              <QrCode className="w-7 h-7" />
             </div>
 
             <div className="space-y-1">
@@ -310,9 +362,12 @@ export function QrCameraScanner() {
             </div>
 
             {errorMsg && (
-              <div className="flex items-start gap-2 text-xs text-destructive text-start bg-destructive/10 p-3 rounded-lg border border-destructive/20 w-full max-w-xs">
+              <div
+                role="alert"
+                className="flex items-start gap-2 text-xs text-red-700 dark:text-red-300 text-start bg-red-500/10 dark:bg-red-950/50 p-3 rounded-lg border border-red-500/25 dark:border-red-500/35 w-full max-w-xs"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <p className="leading-tight">{errorMsg}</p>
+                <p className="leading-relaxed">{errorMsg}</p>
               </div>
             )}
 

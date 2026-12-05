@@ -5,6 +5,7 @@ import { ReportTransparencyHeader } from '@/components/reports/transparency-head
 import { ReportSummaryCards } from '@/components/reports/summary-cards';
 import { ReportExportButton } from '@/components/reports/export-button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ArrowLeft, Ticket, Clock, CheckCircle, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -23,14 +24,23 @@ export default async function TicketPerformanceReportPage({ searchParams }: { se
 
   const resolvedParams = await searchParams;
 
-  const defaultStartDate = new Date();
-  defaultStartDate.setDate(defaultStartDate.getDate() - 30);
+  const period = typeof resolvedParams.period === 'string' ? resolvedParams.period : 'all';
+  let defaultStartDate: string | undefined;
+  let defaultEndDate: string | undefined;
+
+  if (period === '30d' || period === '90d') {
+    const days = period === '30d' ? 30 : 90;
+    const start = new Date();
+    start.setDate(start.getDate() - days);
+    defaultStartDate = start.toISOString();
+    defaultEndDate = new Date().toISOString();
+  }
 
   const filters = {
     hospitalId: typeof resolvedParams.hospitalId === 'string' ? resolvedParams.hospitalId : undefined,
     departmentId: typeof resolvedParams.departmentId === 'string' ? resolvedParams.departmentId : undefined,
-    startDate: typeof resolvedParams.startDate === 'string' ? resolvedParams.startDate : defaultStartDate.toISOString(),
-    endDate: typeof resolvedParams.endDate === 'string' ? resolvedParams.endDate : new Date().toISOString(),
+    startDate: typeof resolvedParams.startDate === 'string' ? resolvedParams.startDate : defaultStartDate,
+    endDate: typeof resolvedParams.endDate === 'string' ? resolvedParams.endDate : defaultEndDate,
   };
 
   const data = await getTicketPerformanceReport(filters as any);
@@ -44,18 +54,35 @@ export default async function TicketPerformanceReportPage({ searchParams }: { se
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link href="/reports" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2">
-          <ArrowLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Back to Reports</span>
-        </Link>
-        <h1 className="text-2xl font-bold tracking-tight">Ticket Performance Report</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <Link href="/reports" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2">
+            <ArrowLeft className="h-4 w-4" />
+            <span className="hidden sm:inline">Back to Reports</span>
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight">Ticket Performance Report</h1>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button asChild size="sm" variant={period === 'all' ? 'default' : 'outline'}>
+            <Link href="/reports/tickets?period=all">All Time</Link>
+          </Button>
+          <Button asChild size="sm" variant={period === '30d' ? 'default' : 'outline'}>
+            <Link href="/reports/tickets?period=30d">Last 30 Days</Link>
+          </Button>
+          <Button asChild size="sm" variant={period === '90d' ? 'default' : 'outline'}>
+            <Link href="/reports/tickets?period=90d">Last 90 Days</Link>
+          </Button>
+        </div>
       </div>
 
       <ReportTransparencyHeader
         reportType="tickets"
         timezone="UTC"
-        dateRange={{ start: filters.startDate, end: filters.endDate }}
+        dateRange={
+          filters.startDate || filters.endDate
+            ? { start: filters.startDate, end: filters.endDate }
+            : undefined
+        }
         filters={filters as Record<string, string>}
         generatedAt={new Date()}
       />

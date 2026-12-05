@@ -20,32 +20,41 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
 
   switch (normalizedStatus) {
     case "active":
+    case "operational":
       variant = "default";
       break;
     case "inactive":
     case "invited":
+    case "standby":
+    case "waiting_for_parts":
       variant = "secondary";
       break;
     case "archived":
+    case "decommissioned":
       variant = "outline";
       break;
     case "suspended":
     case "deactivated":
+    case "out_of_service":
       variant = "destructive";
       break;
     default:
       variant = "secondary";
   }
 
-  let localizedLabel = displayStatus;
-  try {
-    const key = `status.${normalizedStatus}`;
-    const translated = t(key as any);
-    if (translated && !translated.startsWith('status.')) {
-      localizedLabel = translated;
+  const camelKey = normalizedStatus.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+  const statusKey = `status.${camelKey}`;
+  const fallbackLabel = displayStatus.replace(/_/g, " ");
+  let localizedLabel = fallbackLabel;
+  if (typeof (t as any).has !== "function" || (t as any).has(statusKey)) {
+    try {
+      const translated = t(statusKey as any);
+      if (translated && !translated.startsWith("status.") && !translated.startsWith("common.status.")) {
+        localizedLabel = translated;
+      }
+    } catch {
+      localizedLabel = fallbackLabel;
     }
-  } catch {
-    localizedLabel = displayStatus;
   }
 
   return (

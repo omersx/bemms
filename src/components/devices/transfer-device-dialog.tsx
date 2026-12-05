@@ -78,14 +78,23 @@ export function TransferDeviceDialog({
 
     setLoading(true)
     try {
-      await transferDeviceLocation(deviceId, {
+      const res = await transferDeviceLocation(deviceId, {
         destinationHospitalId: hospitalId,
         destinationDepartmentId: departmentId,
-        exactLocationDescription: locationDescription,
+        exactLocationDescription: locationDescription.trim() || undefined,
         transferReason: reason as any,
-        notes
+        notes: notes.trim() || undefined,
       })
+      if (!res?.success) {
+        toast.error((res as any)?.error || t('toast.updateFailed'))
+        return
+      }
       toast.success(t('toast.transferred'))
+      setHospitalId("")
+      setDepartmentId("")
+      setLocationDescription("")
+      setReason("")
+      setNotes("")
       onSuccess()
       onOpenChange(false)
       router.refresh()

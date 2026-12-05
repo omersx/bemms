@@ -1,7 +1,7 @@
 import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { hasRole } from '@/lib/auth/rbac';
+import { hasPermission, hasRole } from '@/lib/auth/rbac';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,7 @@ export default async function MorePage() {
   const isAdmin = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const isBiomed = hasRole(roles, 'BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR');
   const isStaffOnly = hasRole(roles, 'STAFF', 'DEPT_MGR') && !isBiomed && !isAdmin;
+  const canViewReports = await hasPermission(user.id, roles, 'REPORTS', 'VIEW');
 
   const sections = [
     {
@@ -146,9 +147,9 @@ export default async function MorePage() {
         ]
       : []),
     {
-      title: isStaffOnly ? 'Notifications' : 'Analytics & Notifications',
+      title: !canViewReports ? 'Notifications' : 'Analytics & Notifications',
       items: [
-        ...(!isStaffOnly
+        ...(canViewReports
           ? [
               {
                 label: 'Reports & Compliance',

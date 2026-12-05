@@ -15,6 +15,7 @@ import { processCopilotRequest } from '@/lib/ai/orchestrator/orchestrator';
 import { knowledgeSearchSchema, copilotMessageSchema, approvalReviewSchema, memoryCreateSchema, memorySearchSchema, memoryDeleteSchema } from '@/lib/validators/ai';
 import { systemSettingsSchema } from '@/lib/validators/system-settings';
 import { createAgentAuditEvent } from '@/lib/ai/audit';
+import { isCopilotModelConfigured } from '@/lib/ai/settings/runtime-config';
 import { reviewApproval, executeApproval, getApproval, getPendingApprovals } from '@/lib/ai/approvals/service';
 import { createMemory, searchMemories, deleteMemory } from '@/lib/ai/memory/service';
 import { db } from '@/lib/db';
@@ -42,6 +43,17 @@ export async function isCopilotEnabled(orgId?: string): Promise<boolean> {
     if (!parsed.success) return false;
 
     return parsed.data.features?.copilotEnabled ?? false;
+  } catch {
+    return false;
+  }
+}
+
+export async function hasConfiguredCopilotProvider(): Promise<boolean> {
+  try {
+    const session = await requireAuth();
+    const enabled = await isCopilotEnabled(session.organizationId ?? undefined);
+    if (!enabled) return false;
+    return await isCopilotModelConfigured();
   } catch {
     return false;
   }

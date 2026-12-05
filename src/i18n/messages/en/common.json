@@ -100,7 +100,17 @@
     "escalated": "Escalated",
     "deferred": "Deferred",
     "acknowledged": "Acknowledged",
-    "reopened": "Reopened"
+    "reopened": "Reopened",
+    "operational": "Operational",
+    "operationalWithLimitations": "Operational (Limitations)",
+    "underMaintenance": "Under Maintenance",
+    "underRepair": "Under Repair",
+    "awaitingRelease": "Awaiting Release",
+    "outOfService": "Out of Service",
+    "standby": "Standby",
+    "decommissioned": "Decommissioned",
+    "inTriage": "In Triage",
+    "waitingRequester": "Waiting for Requester"
   },
   "priority": {
     "critical": "Critical",

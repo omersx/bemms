@@ -1,7 +1,8 @@
 'use server';
 
 import { db } from '@/lib/db';
-import { requireAuth } from '@/lib/auth/rbac';
+import { requireAuth, requireRole } from '@/lib/auth/rbac';
+import { queryPmComplianceStats } from '@/lib/actions/pm-compliance';
 import { 
   devices, serviceTickets, maintenanceTasks, 
   maintenanceScheduleOccurrences, userAccessScopes, users,
@@ -15,25 +16,23 @@ export async function getDashboardStats() {
   const orgId = user.organizationId;
   if (!orgId) return null;
 
-  const stats = await db.execute(sql`
-    SELECT
-      (SELECT COUNT(*) FROM devices WHERE organization_id = ${orgId}) as "totalDevices",
-      (SELECT COUNT(*) FROM devices WHERE organization_id = ${orgId} AND current_status_code = 'operational') as "activeDevices",
-      (SELECT COUNT(*) FROM devices WHERE organization_id = ${orgId} AND current_status_code = 'out_of_service') as "outOfService",
-      (SELECT COUNT(*) FROM service_tickets WHERE organization_id = ${orgId} AND status_code NOT IN ('resolved', 'closed', 'cancelled')) as "openTickets",
-      (SELECT COUNT(*) FROM service_tickets WHERE organization_id = ${orgId} AND status_code NOT IN ('resolved', 'closed', 'cancelled') AND priority_code = 'p1_critical') as "criticalTickets",
-      (SELECT COUNT(*) FROM maintenance_schedule_occurrences mso JOIN maintenance_plans mp ON mso.maintenance_plan_id = mp.id WHERE mp.organization_id = ${orgId} AND mso.due_state IN ('scheduled', 'due_soon', 'due_today', 'overdue')) as "maintenanceDue",
-      (SELECT COUNT(*) FROM maintenance_schedule_occurrences mso JOIN maintenance_plans mp ON mso.maintenance_plan_id = mp.id WHERE mp.organization_id = ${orgId} AND mso.due_state = 'overdue') as "maintenanceOverdue"
-  `);
+  const [stats, pmSummary] = await Promise.all([
+    db.execute(sql`
+      SELECT
+        (SELECT COUNT(*) FROM devices WHERE organization_id = ${orgId} AND lifecycle_status != 'archived') as "totalDevices",
+        (SELECT COUNT(*) FROM devices WHERE organization_id = ${orgId} AND current_status_code = 'operational' AND lifecycle_status != 'archived') as "activeDevices",
+        (SELECT COUNT(*) FROM devices WHERE organization_id = ${orgId} AND current_status_code = 'out_of_service' AND lifecycle_status != 'archived') as "outOfService",
+        (SELECT COUNT(*) FROM service_tickets WHERE organization_id = ${orgId} AND status_code NOT IN ('resolved', 'closed', 'cancelled')) as "openTickets",
+        (SELECT COUNT(*) FROM service_tickets WHERE organization_id = ${orgId} AND status_code NOT IN ('resolved', 'closed', 'cancelled') AND priority_code = 'p1_critical') as "criticalTickets",
+        (SELECT COUNT(*) FROM maintenance_schedule_occurrences mso JOIN maintenance_plans mp ON mso.maintenance_plan_id = mp.id WHERE mp.organization_id = ${orgId} AND mso.due_state IN ('scheduled', 'due_soon', 'due_today', 'overdue')) as "maintenanceDue",
+        (SELECT COUNT(*) FROM maintenance_schedule_occurrences mso JOIN maintenance_plans mp ON mso.maintenance_plan_id = mp.id WHERE mp.organization_id = ${orgId} AND mso.due_state = 'overdue') as "maintenanceOverdue"
+    `),
+    queryPmComplianceStats({ organizationId: orgId }),
+  ]);
 
   const s = stats.rows[0] as any;
-
-  let pmComplianceRate = 100;
   const due = Number(s.maintenanceDue) || 0;
   const overdue = Number(s.maintenanceOverdue) || 0;
-  if (due > 0) {
-    pmComplianceRate = Math.round(((due - overdue) / due) * 100);
-  }
 
   return {
     totalDevices: Number(s.totalDevices) || 0,
@@ -43,7 +42,7 @@ export async function getDashboardStats() {
     criticalTickets: Number(s.criticalTickets) || 0,
     maintenanceDue: due,
     maintenanceOverdue: overdue,
-    pmComplianceRate,
+    pmComplianceRate: pmSummary.complianceRate,
   };
 }
 
@@ -396,7 +395,7 @@ export async function getDevicesOutOfService(limit = 10) {
 }
 
 export async function getAdminAlerts() {
-  const user = await requireAuth();
+  const user = await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const orgId = user.organizationId;
   if (!orgId) return { usersWithoutRoles: 0, pendingInvitations: 0, departmentsWithoutManager: 0 };
 
@@ -416,7 +415,7 @@ export async function getAdminAlerts() {
 }
 
 export async function getAdminDashboardStats() {
-  const user = await requireAuth();
+  const user = await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const orgId = user.organizationId;
 
   const [

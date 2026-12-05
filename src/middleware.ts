@@ -12,7 +12,7 @@ export function middleware(req: NextRequest) {
   const { nextUrl } = req;
 
   const isApiAuthRoute = nextUrl.pathname.startsWith('/api/auth');
-  const isPublicRoute = nextUrl.pathname === '/login' || nextUrl.pathname.startsWith('/scan');
+  const isPublicRoute = nextUrl.pathname === '/login';
 
   if (isApiAuthRoute) {
     return NextResponse.next();

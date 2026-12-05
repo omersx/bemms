@@ -4,7 +4,8 @@ import { DrizzleAdapter } from '@auth/drizzle-adapter';
 import { db } from '@/lib/db';
 import { users, accounts, sessions, userRoleAssignments, roles } from '@/lib/db/schema';
 import { verifyPassword } from '@/lib/auth/password';
-import { eq, and, or } from 'drizzle-orm';
+import { findUserByLoginIdentifier } from '@/lib/auth/login-lookup';
+import { eq, and } from 'drizzle-orm';
 import { getLogger } from '@/lib/logger';
 import { createAuditLog } from '@/lib/audit';
 
@@ -92,13 +93,6 @@ setInterval(() => {
 }, 30 * 60 * 1000).unref();
 
 // ---------------------------------------------------------------------------
-// Sanitize login identifier — escape SQL LIKE pattern characters
-// ---------------------------------------------------------------------------
-function sanitizeLikeIdentifier(input: string): string {
-  return input.replace(/[%_\\]/g, (ch) => `\\${ch}`);
-}
-
-// ---------------------------------------------------------------------------
 // NextAuth configuration
 // ---------------------------------------------------------------------------
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -124,7 +118,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         const identifier = (credentials.email as string).trim();
-        const sanitized = sanitizeLikeIdentifier(identifier);
 
         // Check rate limit before doing any work
         const rateCheck = checkRateLimit(identifier.toLowerCase());
@@ -138,13 +131,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         let userResult;
         try {
-          userResult = await db.query.users.findFirst({
-            where: or(
-              eq(users.email, sanitized),
-              eq(users.email, `${sanitized}@bemms.local`),
-              eq(users.employeeIdentifier, sanitized)
-            ),
-          });
+          userResult = await findUserByLoginIdentifier(identifier);
         } catch (dbError: any) {
           log.error('Database connection error during login', dbError);
           throw new Error('DATABASE_CONNECTION_ERROR');

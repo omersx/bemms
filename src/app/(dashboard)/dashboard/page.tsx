@@ -306,7 +306,11 @@ async function ManagerDashboard({ stats, t }: { stats: any; t: any }) {
     getDevicesOutOfService(10),
   ]);
 
-  const complianceRate = stats?.pmComplianceRate || 100;
+  const complianceRate: number | null =
+    stats?.pmComplianceRate !== undefined && stats?.pmComplianceRate !== null
+      ? Number(stats.pmComplianceRate)
+      : null;
+  const complianceDisplay = complianceRate !== null ? `${Math.round(complianceRate)}%` : '—';
 
   return (
     <>
@@ -332,8 +336,8 @@ async function ManagerDashboard({ stats, t }: { stats: any; t: any }) {
         />
         <StatCard
           title={t('stats.pmCompliance')}
-          value={`${complianceRate}%`}
-          icon={<ClipboardCheck className={`h-4 w-4 ${complianceRate >= 90 ? 'text-green-500' : 'text-amber-500'}`} />}
+          value={complianceDisplay}
+          icon={<ClipboardCheck className={`h-4 w-4 ${complianceRate === null ? 'text-muted-foreground' : complianceRate >= 90 ? 'text-green-500' : 'text-amber-500'}`} />}
           href="/reports/maintenance"
         />
       </div>
@@ -397,6 +401,12 @@ async function ManagerDashboard({ stats, t }: { stats: any; t: any }) {
 // ── Admin Dashboard ──────────────────────────────────────────────────────
 async function AdminDashboard({ stats, t }: { stats: any; t: any }) {
   const adminAlerts = await getAdminAlerts();
+  const adminComplianceRate: number | null =
+    stats?.pmComplianceRate !== undefined && stats?.pmComplianceRate !== null
+      ? Number(stats.pmComplianceRate)
+      : null;
+  const adminComplianceDisplay =
+    adminComplianceRate !== null ? `${Math.round(adminComplianceRate)}%` : '—';
 
   return (
     <>
@@ -425,7 +435,7 @@ async function AdminDashboard({ stats, t }: { stats: any; t: any }) {
         />
         <StatCard
           title={t('stats.pmCompliance')}
-          value={`${stats?.pmComplianceRate || 100}%`}
+          value={adminComplianceDisplay}
           icon={<ClipboardCheck className="h-4 w-4 text-green-500" />}
           href="/reports/maintenance"
         />

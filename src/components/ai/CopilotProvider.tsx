@@ -21,6 +21,7 @@ import {
   getCopilotSessions,
   getCopilotSessionMessages,
   archiveCopilotSession,
+  hasConfiguredCopilotProvider,
 } from '@/lib/actions/ai-knowledge';
 import type { CopilotPageContext, CopilotSource, AgentStep } from '@/lib/ai/orchestrator/types';
 
@@ -85,6 +86,11 @@ interface CopilotContextValue {
   sessions: CopilotSession[];
   /** Refresh sessions list */
   refreshSessions: () => Promise<void>;
+
+  /** Whether an AI model provider is configured */
+  modelConfigured: boolean;
+  /** Whether the user can configure Copilot providers (/admin/copilot) */
+  canConfigure: boolean;
 }
 
 const CopilotContext = createContext<CopilotContextValue | null>(null);
@@ -105,11 +111,21 @@ interface CopilotProviderProps {
   children: ReactNode;
   /** Initial page context (set automatically by the page) */
   initialContext?: CopilotPageContext;
+  /** Initial server-checked provider availability */
+  initialModelConfigured?: boolean;
+  /** Whether the user can configure Copilot providers */
+  canConfigure?: boolean;
 }
 
-export function CopilotProvider({ children, initialContext }: CopilotProviderProps) {
+export function CopilotProvider({
+  children,
+  initialContext,
+  initialModelConfigured = true,
+  canConfigure = false,
+}: CopilotProviderProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [pageContext, setPageContext] = useState<CopilotPageContext | undefined>(initialContext);
+  const [modelConfigured, setModelConfigured] = useState(initialModelConfigured);
   const [sessionId, setSessionId] = useState<string | undefined>();
   const [messages, setMessages] = useState<CopilotChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -122,6 +138,26 @@ export function CopilotProvider({ children, initialContext }: CopilotProviderPro
   useEffect(() => {
     setPageContext(initialContext);
   }, [initialContext]);
+
+  useEffect(() => {
+    setModelConfigured(initialModelConfigured);
+  }, [initialModelConfigured]);
+
+  // Refresh provider configuration status when drawer opens so recent /admin/copilot changes reflect immediately
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    hasConfiguredCopilotProvider()
+      .then((configured) => {
+        if (active) setModelConfigured(configured);
+      })
+      .catch(() => {
+        // Keep current status on transient error
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const generateId = useCallback(() => {
     messageIdCounter.current += 1;
@@ -253,6 +289,9 @@ export function CopilotProvider({ children, initialContext }: CopilotProviderPro
                 case 'done':
                   streamedLatencyMs = step.latencyMs;
                   streamedModelId = step.modelId;
+                  if (step.modelId) {
+                    setModelConfigured(true);
+                  }
                   break;
 
                 case 'error':
@@ -392,6 +431,8 @@ export function CopilotProvider({ children, initialContext }: CopilotProviderPro
     archiveSession: archiveSessionHandler,
     sessions,
     refreshSessions,
+    modelConfigured,
+    canConfigure,
   };
 
   return (

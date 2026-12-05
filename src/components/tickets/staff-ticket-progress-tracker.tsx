@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { getStaffStatus, getStaffStatusStyle } from '@/lib/utils/staff-status';
 import {
@@ -19,7 +20,6 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { useState } from 'react';
 import { addTicketComment } from '@/lib/actions/tickets';
 
 interface StaffTicketProgressTrackerProps {
@@ -59,6 +59,7 @@ export function StaffTicketProgressTracker({
   ticket,
   engineerContact,
 }: StaffTicketProgressTrackerProps) {
+  const router = useRouter();
   const [replyText, setReplyText] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
   const [replySuccess, setReplySuccess] = useState(false);
@@ -177,6 +178,7 @@ export function StaffTicketProgressTracker({
     if (res?.success) {
       setReplySuccess(true);
       setReplyText('');
+      router.refresh();
     }
     setSubmittingReply(false);
   };

@@ -10,9 +10,11 @@ import { eq, and, sql, not, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 export async function getUsers(filters?: { organizationId?: string }) {
-  await requireAuth();
+  const session = await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
-    const whereClause = filters?.organizationId ? eq(users.organizationId, filters.organizationId) : undefined;
+    const isSysAdmin = session.roles.includes('SYS_ADMIN');
+    const scopedOrgId = isSysAdmin ? filters?.organizationId : session.organizationId;
+    const whereClause = scopedOrgId ? eq(users.organizationId, scopedOrgId) : undefined;
     const usersList = await db.query.users.findMany({
       where: whereClause,
       orderBy: [users.createdAt],
@@ -95,8 +97,67 @@ export async function getUsers(filters?: { organizationId?: string }) {
   }
 }
 
+export async function getAssignableEngineers() {
+  const session = await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG', 'BIOMED_TECH');
+  try {
+    const orgId = session.organizationId;
+    const whereClause = orgId ? eq(users.organizationId, orgId) : undefined;
+    const usersList = await db.query.users.findMany({
+      where: whereClause,
+      columns: {
+        id: true,
+        fullName: true,
+        accountStatus: true,
+      },
+      orderBy: [users.fullName],
+    });
+
+    const assignments = await db
+      .select({
+        userId: userRoleAssignments.userId,
+        roleId: roles.id,
+        roleCode: roles.code,
+        roleName: roles.name,
+      })
+      .from(userRoleAssignments)
+      .innerJoin(roles, eq(userRoleAssignments.roleId, roles.id))
+      .where(eq(userRoleAssignments.status, 'active'));
+
+    const rolesByUserId = new Map<string, { id: string; code: string; name: string }[]>();
+    for (const a of assignments) {
+      const existing = rolesByUserId.get(a.userId) || [];
+      existing.push({ id: a.roleId, code: a.roleCode, name: a.roleName });
+      rolesByUserId.set(a.userId, existing);
+    }
+
+    const data = usersList
+      .filter((u) => u.accountStatus === 'active')
+      .map((u) => {
+        const userRoles = rolesByUserId.get(u.id) || [];
+        const roleCodes = userRoles.map((r) => r.code);
+        const isEngineer = roleCodes.some((code) =>
+          ['BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR'].includes(code)
+        );
+        return {
+          id: u.id,
+          fullName: u.fullName,
+          roles: userRoles,
+          userType: isEngineer ? ('engineer' as const) : ('other' as const),
+        };
+      })
+      .filter((u) => u.userType === 'engineer');
+
+    return { success: true, data };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
 export async function getUserById(id: string) {
-  await requireAuth();
+  const session = await requireAuth();
+  if (session.id !== id) {
+    await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
+  }
   try {
     const data = await db.query.users.findFirst({
       where: eq(users.id, id),
@@ -105,6 +166,14 @@ export async function getUserById(id: string) {
       },
     });
     if (!data) return { success: false, error: "User not found" };
+    if (
+      session.id !== id &&
+      !session.roles.includes('SYS_ADMIN') &&
+      session.organizationId &&
+      data.organizationId !== session.organizationId
+    ) {
+      return { success: false, error: "Unauthorized: organization scope mismatch" };
+    }
 
     const roleAssignments = await db.query.userRoleAssignments.findMany({
       where: eq(userRoleAssignments.userId, id),

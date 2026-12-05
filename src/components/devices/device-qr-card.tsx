@@ -49,6 +49,23 @@ export function DeviceQrCard({ device, qrLabel }: DeviceQrCardProps) {
     window.print()
   }
 
+  const handleInitialGenerate = async () => {
+    setIsGenerating(true)
+    try {
+      const res = await generateNewQrLabel(device.id, "Initial QR label generation")
+      if (res.success) {
+        toast.success("QR label generated successfully")
+        router.refresh()
+      } else {
+        toast.error((res as any).error || "Failed to generate QR label")
+      }
+    } catch {
+      toast.error("An unexpected error occurred")
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
   const handleRegenerate = async () => {
     if (!confirm("Are you sure you want to regenerate this QR label? The previous QR code will be revoked.")) {
       return
@@ -117,8 +134,8 @@ export function DeviceQrCard({ device, qrLabel }: DeviceQrCardProps) {
           ) : (
             <div className="text-center py-8">
               <p className="text-muted-foreground mb-4">No active QR label for this device.</p>
-              <Button onClick={handleRegenerate} disabled={isGenerating}>
-                <RefreshCw className="w-4 h-4 me-2" /> Generate QR Label
+              <Button onClick={handleInitialGenerate} disabled={isGenerating}>
+                <RefreshCw className={`w-4 h-4 me-2 ${isGenerating ? "animate-spin" : ""}`} /> Generate QR Label
               </Button>
             </div>
           )}
@@ -133,7 +150,7 @@ export function DeviceQrCard({ device, qrLabel }: DeviceQrCardProps) {
         <CardContent className="flex flex-col items-center justify-center p-6">
           <div
             id="printable-qr-label"
-            className="w-[280px] border-2 border-slate-900 rounded-lg p-3.5 bg-white text-slate-900 shadow-md flex flex-col justify-between aspect-[5/3]"
+            className="w-full max-w-[280px] border-2 border-slate-900 rounded-lg p-3.5 bg-white text-slate-900 shadow-md flex flex-col justify-between aspect-[5/3]"
           >
             <div className="border-b pb-1">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 truncate">

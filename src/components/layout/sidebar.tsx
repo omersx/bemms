@@ -21,7 +21,7 @@ import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { useTranslations, useLocale } from 'next-intl'
 
 interface SidebarProps {
-  user: { name: string; role: string; email: string; roles: string[] }
+  user: { name: string; role: string; email: string; roles: string[]; canViewReports?: boolean }
 }
 
 export interface SidebarLink {
@@ -107,7 +107,9 @@ export function Sidebar({ user }: SidebarProps) {
   }, [])
 
   const isAdmin = user.roles.some(r => ['SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN'].includes(r))
-  const links = getSidebarLinks(user.roles)
+  const links = getSidebarLinks(user.roles).filter(
+    (link) => link.href !== '/reports' || user.canViewReports !== false
+  )
   const tooltipSide = isRtl ? 'left' : 'right'
 
   return (

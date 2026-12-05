@@ -94,6 +94,9 @@ vi.mock('@/lib/auth/rbac', () => ({
     if (!hasRole) throw new Error('Forbidden: insufficient permissions');
     return mockSession;
   }),
+  hasRole: vi.fn().mockImplementation((userRoles: string[], ...roles: string[]) =>
+    roles.some((r) => userRoles.includes(r))
+  ),
   requireScope: vi.fn().mockResolvedValue(true),
 }));
 
@@ -119,11 +122,23 @@ vi.mock('@/lib/notifications/dispatcher', () => ({
   notifyEngineerOnAssign: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+}));
+
 vi.mock('@/lib/db', () => ({
   db: mockDb,
 }));
 
-import { createTicket, acceptTicket, resolveTicket, reopenTicket } from '../tickets';
+import {
+  createTicket,
+  acceptTicket,
+  resolveTicket,
+  reopenTicket,
+  triageTicket,
+  requestTicketClarification,
+  addTicketComment,
+} from '../tickets';
 
 describe('Tickets Server Actions (Integration)', () => {
   beforeEach(() => {
@@ -263,6 +278,100 @@ describe('Tickets Server Actions (Integration)', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
+    });
+  });
+
+  describe('ISS-22: Triage & Clarification State Transitions', () => {
+    it('moves unassigned triaged ticket to in_triage', async () => {
+      let updatedStatus: string | undefined;
+      mockDb.transaction.mockImplementationOnce(async (callback: any) => {
+        const tx = {
+          insert: vi.fn().mockReturnValue({
+            values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
+          }),
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockImplementation((val: any) => {
+              updatedStatus = val.statusCode;
+              return {
+                where: vi.fn().mockReturnValue({
+                  returning: vi.fn().mockResolvedValue([{ ...mockTicket, statusCode: val.statusCode }]),
+                }),
+              };
+            }),
+          }),
+        };
+        return callback(tx);
+      });
+
+      const res: any = await triageTicket(mockTicket.id, { priorityCode: 'p2_high' });
+      expect(res.success).toBe(true);
+      expect(updatedStatus).toBe('in_triage');
+    });
+
+    it('transitions to waiting_requester when requesting clarification and back to in_triage when ward replies', async () => {
+      let clarificationStatus: string | undefined;
+      mockDb.query.serviceTickets.findFirst.mockResolvedValueOnce({
+        ...mockTicket,
+        statusCode: 'in_triage',
+      });
+      mockDb.transaction.mockImplementationOnce(async (callback: any) => {
+        const tx = {
+          insert: vi.fn().mockReturnValue({
+            values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),
+          }),
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockImplementation((val: any) => {
+              clarificationStatus = val.statusCode;
+              return {
+                where: vi.fn().mockReturnValue({
+                  returning: vi.fn().mockResolvedValue([{ ...mockTicket, statusCode: val.statusCode }]),
+                }),
+              };
+            }),
+          }),
+        };
+        return callback(tx);
+      });
+
+      const askRes: any = await requestTicketClarification(mockTicket.id, {
+        question: 'Which bay is the monitor in?',
+      });
+      expect(askRes.success).toBe(true);
+      expect(clarificationStatus).toBe('waiting_requester');
+
+      // Now ward staff replies while statusCode is waiting_requester
+      const originalSession = { ...mockSession };
+      mockSession.id = mockTicket.reportedByUserId;
+      mockSession.roles = ['STAFF'];
+      let replyStatus: string | undefined;
+      mockDb.query.serviceTickets.findFirst.mockResolvedValueOnce({
+        ...mockTicket,
+        statusCode: 'waiting_requester',
+      });
+      mockDb.transaction.mockImplementationOnce(async (callback: any) => {
+        const tx = {
+          insert: vi.fn().mockReturnValue({
+            values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([{ id: 'cmt-1' }]) }),
+          }),
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockImplementation((val: any) => {
+              replyStatus = val.statusCode;
+              return { where: vi.fn().mockResolvedValue([]) };
+            }),
+          }),
+        };
+        return callback(tx);
+      });
+
+      const replyRes: any = await addTicketComment(mockTicket.id, {
+        body: 'It is in ICU Bay 3.',
+        visibility: 'public',
+      });
+      expect(replyRes.success).toBe(true);
+      expect(replyStatus).toBe('in_triage');
+
+      mockSession.id = originalSession.id;
+      mockSession.roles = originalSession.roles;
     });
   });
 });

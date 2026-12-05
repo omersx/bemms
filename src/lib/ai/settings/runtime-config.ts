@@ -14,8 +14,8 @@ import {
 } from '@/lib/db/schema';
 import { eq, asc, sql } from 'drizzle-orm';
 import { decryptSecret, decryptSecretRecord } from '../crypto';
-import { setRuntimeDefaultProviderConfig } from '../providers/registry';
-import { setRuntimeRouterConfig } from '../routing/router';
+import { getDefaultProvider, setRuntimeDefaultProviderConfig } from '../providers/registry';
+import { getModelRouter, setRuntimeRouterConfig } from '../routing/router';
 import type { ModelSlot, ModelSlotConfig } from '../routing/types';
 import { MODEL_SLOTS } from '../routing/types';
 import type { MCPConfig, MCPServerConfig, MCPTransport } from '../mcp/types';
@@ -317,4 +317,13 @@ export async function reloadMCPServersFromDB(): Promise<MCPConfig> {
     await initializeMCPServers(effective);
   }
   return effective;
+}
+
+/**
+ * Return true if at least one AI model provider is currently configured
+ * (via DB settings, runtime default, routing slots, or COPILOT_* env vars).
+ */
+export async function isCopilotModelConfigured(forceRefresh = false): Promise<boolean> {
+  await hydrateRuntimeAIConfig(forceRefresh);
+  return Boolean(getDefaultProvider()) || getModelRouter().getAvailableSlots().length > 0;
 }

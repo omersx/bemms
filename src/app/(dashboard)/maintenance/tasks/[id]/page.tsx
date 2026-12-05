@@ -40,6 +40,7 @@ import {
 import { PartsCostsManager } from "@/components/maintenance/parts-costs-manager"
 import { SignatureTimeline } from "@/components/maintenance/signature-card"
 import { TaskActionBar } from "@/components/maintenance/task-action-bar"
+import { TaskChecklistExecutor } from "@/components/maintenance/task-checklist-executor"
 import {
   ArrowLeft,
   Calendar,
@@ -924,6 +925,10 @@ export default async function MaintenanceTaskDetailPage({
                   </Table>
                 </div>
               )}
+              {checklistRows.length > 0 &&
+                ["draft", "assigned", "in_progress", "waiting_dependency", "returned_for_rework"].includes(
+                  task.statusCode
+                ) && <TaskChecklistExecutor taskId={task.id} rows={checklistRows} />}
             </CardContent>
           </Card>
         </TabsContent>

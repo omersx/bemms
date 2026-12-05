@@ -34,7 +34,7 @@ export interface ActorItem {
  */
 export async function getAuditLogs(filters?: AuditLogFilters) {
   await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     const conditions = [];
 
@@ -128,7 +128,7 @@ export async function getAuditLogs(filters?: AuditLogFilters) {
  */
 export async function getAuditLogEntityTypes(): Promise<{ success: boolean; data: string[]; error?: string }> {
   await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     const results = await db
       .selectDistinct({ entityType: auditLogs.entityType })
@@ -150,7 +150,7 @@ export async function getAuditLogEntityTypes(): Promise<{ success: boolean; data
  */
 export async function getAuditLogActors(): Promise<{ success: boolean; data: ActorItem[]; error?: string }> {
   await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     let actorsList = await db
       .select({
@@ -197,7 +197,7 @@ export async function getAuditLogStats(): Promise<{
   error?: string;
 }> {
   await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     const now = new Date();
     const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -235,7 +235,7 @@ export async function getAuditLogStats(): Promise<{
  */
 export async function exportAuditLogs(filters?: AuditLogFilters) {
   await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     const conditions = [];
 

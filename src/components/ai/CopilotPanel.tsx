@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import Link from 'next/link';
 import {
   Sheet,
   SheetContent,
@@ -18,7 +19,7 @@ import {
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sparkles, Archive, MessageSquarePlus } from 'lucide-react';
+import { Sparkles, Archive, MessageSquarePlus, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useCopilot } from './CopilotProvider';
 import { CopilotMessageBubble } from './CopilotMessage';
 import { CopilotInput } from './CopilotInput';
@@ -36,6 +37,8 @@ export function CopilotPanel() {
     newSession,
     archiveSession,
     pageContext,
+    modelConfigured,
+    canConfigure,
   } = useCopilot();
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -98,6 +101,28 @@ export function CopilotPanel() {
             Context: {contextLabel}
           </SheetDescription>
         </SheetHeader>
+
+        {!modelConfigured && (
+          <div className="flex items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs">
+            <div className="flex items-start gap-2 text-amber-800 dark:text-amber-300">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <span>
+                No AI model provider connected — running in record-search mode.
+                {!canConfigure && ' Ask a system administrator to connect one.'}
+              </span>
+            </div>
+            {canConfigure && (
+              <Link
+                href="/admin/copilot"
+                onClick={closePanel}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-background/80 px-2 py-1 font-medium text-amber-800 hover:bg-background dark:text-amber-300 transition-colors"
+              >
+                Connect model
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
+        )}
 
         {/* Messages area */}
         <div

@@ -3,6 +3,7 @@
 import { db } from '@/lib/db';
 import { deviceQrLabels, devices } from '@/lib/db/schema';
 import { requireAuth, requireRole } from '@/lib/auth/rbac';
+import { getDeviceScopeContext, isDeviceInScope } from '@/lib/auth/device-scope';
 import { createAuditLog } from '@/lib/audit';
 import { eq, and, desc } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
@@ -101,6 +102,7 @@ export async function recordQrPrint(qrLabelId: string) {
 }
 
 export async function resolveDeviceScan(opaqueReference: string) {
+  const session = await requireAuth();
   try {
     const qrLabel = await db.query.deviceQrLabels.findFirst({
       where: eq(deviceQrLabels.opaqueReference, opaqueReference),
@@ -123,6 +125,11 @@ export async function resolveDeviceScan(opaqueReference: string) {
     }
     if (!qrLabel.device) {
       return { success: false, error: 'Device not found', code: 'DEVICE_NOT_FOUND' };
+    }
+
+    const scope = await getDeviceScopeContext(session);
+    if (!isDeviceInScope(qrLabel.device, scope)) {
+      return { success: false, error: 'You do not have access to this device.', code: 'FORBIDDEN' };
     }
 
     return {

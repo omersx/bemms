@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { DeviceStatusBadge } from "@/components/devices/device-badges"
 import { DeviceAvailabilityBanner } from "@/components/devices/device-availability-banner"
 import { TicketStatusBadge } from "@/components/tickets/ticket-badges"
+import { AccessDenied } from "@/components/shared/access-denied"
 import Link from "next/link"
 
 export default async function ScanResolverPage({ params }: { params: Promise<{ code: string }> }) {
@@ -125,6 +126,10 @@ async function ScanResolverContent({ code }: { code: string }) {
         )}
       </div>
     )
+  }
+
+  if (result?.code === "FORBIDDEN") {
+    return <AccessDenied requiredPermission="DEVICES:VIEW" />
   }
 
   // Error state for unknown or revoked QR code

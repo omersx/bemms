@@ -1,12 +1,25 @@
 'use client';
 
+import { useState } from 'react';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import {
+  formatCalendarFullDate,
+  formatCompactCalendarMetric,
+} from '@/lib/utils/round-calendar';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -19,8 +32,11 @@ import {
   User,
   Building2,
   Users,
+  Maximize2,
+  ExternalLink,
+  FileText,
+  Filter,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 
 export interface CalendarDay {
   date: string;
@@ -82,6 +98,115 @@ const STATUS_LABELS: Record<string, string> = {
   off_day: 'Scheduled Off Day',
 };
 
+const STATUS_BADGE_CLASSES: Record<string, string> = {
+  completed: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+  partial: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+  missed: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
+  in_progress: 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30',
+  scheduled: 'bg-muted text-muted-foreground border-border',
+  off_day: 'bg-muted/50 text-muted-foreground border-border/50',
+};
+
+function DayRoundDetailsBody({
+  day,
+  interactive = false,
+}: {
+  day: CalendarDay;
+  interactive?: boolean;
+}) {
+  const hasTeamBreakdown = Boolean(
+    day.round?.teamBreakdown && day.round.teamBreakdown.length > 0
+  );
+
+  return (
+    <div className="space-y-3">
+      {/* Team Breakdown in All Engineers View */}
+      {hasTeamBreakdown && day.round?.teamBreakdown && (
+        <div className="pt-2 border-t border-border/40 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+            <span>Biomedical Team on Duty</span>
+            <span className="text-muted-foreground font-normal">
+              {day.round.completedCount} of {day.round.scheduledCount} done
+            </span>
+          </div>
+          <div className={cn('space-y-1.5 overflow-y-auto', interactive ? 'max-h-60 pr-1' : 'max-h-36')}>
+            {day.round.teamBreakdown.map((eng) => (
+              <div
+                key={eng.id}
+                className="flex items-center justify-between gap-2 text-xs bg-muted/40 px-2.5 py-2 rounded-md border border-border/40"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-foreground truncate">{eng.name}</p>
+                  {eng.hospital && (
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {eng.hospital}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={cn(
+                      'text-[11px] font-semibold capitalize',
+                      eng.status === 'completed' && 'text-emerald-500',
+                      eng.status === 'in_progress' && 'text-blue-500',
+                      eng.status === 'missed' && 'text-rose-500',
+                      eng.status === 'scheduled' && 'text-muted-foreground'
+                    )}
+                  >
+                    {eng.status?.replace('_', ' ')}
+                  </span>
+                  {interactive && eng.roundId && (
+                    <Link
+                      href={`/rounds/${eng.roundId}`}
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+                    >
+                      Open
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Department inspection metrics */}
+      {day.round && day.round.totalDepartments > 0 && (
+        <div className="pt-2 border-t border-border/40 space-y-1.5 text-muted-foreground text-xs">
+          <div className="flex items-center justify-between">
+            <span>Departments completed</span>
+            <span className="font-semibold text-foreground">
+              {day.round.completedDepartments} of {day.round.totalDepartments}
+            </span>
+          </div>
+          {day.round.totalIssuesReported > 0 && (
+            <p className="text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              {day.round.totalIssuesReported} issue(s) reported
+            </p>
+          )}
+          {day.round.totalNotes > 0 && (
+            <p className="flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              {day.round.totalNotes} visit note(s) logged
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Empty state for scheduled working day without rounds yet */}
+      {!day.round && (
+        <div className="pt-2 border-t border-border/40 text-xs text-muted-foreground">
+          {day.status === 'off_day'
+            ? 'No biomedical inspection rounds are scheduled on this off day.'
+            : 'No inspection round records have been logged for this date yet.'}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
@@ -97,7 +222,7 @@ export function RoundCalendar({
   onMonthChange,
   onDayClick,
 }: RoundCalendarProps) {
-  const router = useRouter();
+  const [detailDay, setDetailDay] = useState<CalendarDay | null>(null);
 
   // Build calendar grid (weeks × 7)
   const firstDay = new Date(year, month - 1, 1).getDay(); // 0=Sun
@@ -239,139 +364,152 @@ export function RoundCalendar({
 
               const isToday = day.date === todayStr;
               const hasTeamBreakdown = day.round?.scheduledCount !== undefined;
+              const compactMetric = formatCompactCalendarMetric(day.round);
+              const isInteractive = Boolean(day.round || day.isWorkingDay);
 
               return (
                 <Tooltip key={day.date}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      className={cn(
-                        'h-16 sm:h-20 lg:h-22 w-full p-1.5 sm:p-2 rounded-lg border text-left flex flex-col justify-between transition-all duration-150 relative group',
-                        STATUS_BORDER_AND_BG[day.status],
-                        isToday && 'ring-2 ring-primary ring-offset-2 ring-offset-background font-semibold',
-                        (day.round || onDayClick) ? 'cursor-pointer hover:shadow-sm' : 'cursor-default'
-                      )}
-                      onClick={() => {
-                        if (onDayClick) {
-                          onDayClick(day.date);
-                        } else if (day.round?.id) {
-                          router.push(`/rounds/${day.round.id}`);
-                        }
-                      }}
-                    >
-                      {/* Top Row: Date Number and Status Chip */}
-                      <div className="flex items-center justify-between w-full">
-                        {isToday ? (
-                          <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold shadow-sm">
-                            {day.day}
-                          </span>
-                        ) : (
-                          <span
-                            className={cn(
-                              'text-xs font-semibold',
-                              day.status === 'off_day'
-                                ? 'text-muted-foreground/35'
-                                : 'text-foreground'
-                            )}
-                          >
-                            {day.day}
-                          </span>
+                  <div className="relative">
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isInteractive) {
+                            setDetailDay(day);
+                          }
+                        }}
+                        className={cn(
+                          'h-[72px] sm:h-20 lg:h-22 w-full p-1 sm:p-2 rounded-lg border text-left flex flex-col justify-between transition-all duration-150 relative group',
+                          STATUS_BORDER_AND_BG[day.status],
+                          isToday && 'ring-2 ring-primary ring-offset-2 ring-offset-background font-semibold',
+                          isInteractive ? 'cursor-pointer hover:shadow-sm' : 'cursor-default'
                         )}
+                      >
+                        {/* Top Row: Date Number and Status Chip */}
+                        <div className="flex items-center justify-between w-full">
+                          {isToday ? (
+                            <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold shadow-sm">
+                              {day.day}
+                            </span>
+                          ) : (
+                            <span
+                              className={cn(
+                                'text-xs font-semibold',
+                                day.status === 'off_day'
+                                  ? 'text-muted-foreground/35'
+                                  : 'text-foreground'
+                              )}
+                            >
+                              {day.day}
+                            </span>
+                          )}
 
-                        {/* Status Badges */}
-                        {day.status === 'completed' && (
-                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 rounded">
-                            <CheckCircle2 className="h-3 w-3" />
-                            <span className="hidden md:inline">
-                              {hasTeamBreakdown ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done` : 'Done'}
-                            </span>
-                          </span>
-                        )}
-                        {day.status === 'partial' && (
-                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">
-                            <AlertTriangle className="h-3 w-3" />
-                            <span className="hidden md:inline">
-                              {hasTeamBreakdown ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done` : 'Partial'}
-                            </span>
-                          </span>
-                        )}
-                        {day.status === 'in_progress' && (
-                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/15 border border-blue-500/30 px-1.5 py-0.5 rounded animate-pulse">
-                            <Clock className="h-3 w-3" />
-                            <span className="hidden md:inline">
-                              {hasTeamBreakdown ? `${day.round?.inProgressCount} Live` : 'Live'}
-                            </span>
-                          </span>
-                        )}
-                        {day.status === 'missed' && (
-                          <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded">
-                            <XCircle className="h-3 w-3" />
-                            <span className="hidden md:inline">
-                              {hasTeamBreakdown ? `0/${day.round?.scheduledCount} Missed` : 'Missed'}
-                            </span>
-                          </span>
-                        )}
-                        {day.status === 'off_day' && (
-                          <span className="hidden sm:inline text-[10px] text-muted-foreground/35 font-medium">
-                            Off
-                          </span>
-                        )}
-                        {day.status === 'scheduled' && !day.round && (
-                          <span className="hidden sm:inline text-[10px] text-muted-foreground/60 font-medium">
-                            Duty
-                          </span>
-                        )}
-
-                        {/* Mobile Status Dot */}
-                        <span className="sm:hidden">
+                          {/* Status Badges */}
                           {day.status === 'completed' && (
-                            <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block" />
+                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 rounded">
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span className="hidden md:inline">
+                                {hasTeamBreakdown ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done` : 'Done'}
+                              </span>
+                            </span>
                           )}
                           {day.status === 'partial' && (
-                            <span className="h-2 w-2 rounded-full bg-amber-500 inline-block" />
-                          )}
-                          {day.status === 'in_progress' && (
-                            <span className="h-2 w-2 rounded-full bg-blue-500 inline-block animate-pulse" />
-                          )}
-                          {day.status === 'missed' && (
-                            <span className="h-2 w-2 rounded-full bg-rose-500 inline-block" />
-                          )}
-                        </span>
-                      </div>
-
-                      {/* Bottom Row / Body Details */}
-                      {day.round && (day.round.totalDepartments > 0 || day.round.scheduledCount) ? (
-                        <div className="mt-auto pt-1 w-full flex items-center justify-between text-[11px] leading-tight text-muted-foreground">
-                          <span className="font-medium text-foreground truncate">
-                            {day.round.totalDepartments > 0
-                              ? `${day.round.completedDepartments}/${day.round.totalDepartments} depts`
-                              : `${day.round.scheduledCount} on duty`}
-                          </span>
-                          {day.round.totalIssuesReported > 0 && (
-                            <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-0.5 shrink-0 text-[10px]">
+                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">
                               <AlertTriangle className="h-3 w-3" />
-                              {day.round.totalIssuesReported}
+                              <span className="hidden md:inline">
+                                {hasTeamBreakdown ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done` : 'Partial'}
+                              </span>
                             </span>
                           )}
-                        </div>
-                      ) : day.isWorkingDay && day.status === 'scheduled' ? (
-                        <div className="mt-auto text-[10px] text-muted-foreground/60 hidden sm:block">
-                          Scheduled
-                        </div>
-                      ) : null}
-                    </button>
-                  </TooltipTrigger>
+                          {day.status === 'in_progress' && (
+                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/15 border border-blue-500/30 px-1.5 py-0.5 rounded animate-pulse">
+                              <Clock className="h-3 w-3" />
+                              <span className="hidden md:inline">
+                                {hasTeamBreakdown ? `${day.round?.inProgressCount} Live` : 'Live'}
+                              </span>
+                            </span>
+                          )}
+                          {day.status === 'missed' && (
+                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded">
+                              <XCircle className="h-3 w-3" />
+                              <span className="hidden md:inline">
+                                {hasTeamBreakdown ? `0/${day.round?.scheduledCount} Missed` : 'Missed'}
+                              </span>
+                            </span>
+                          )}
+                          {day.status === 'off_day' && (
+                            <span className="hidden sm:inline text-[10px] text-muted-foreground/35 font-medium">
+                              Off
+                            </span>
+                          )}
+                          {day.status === 'scheduled' && !day.round && (
+                            <span className="hidden sm:inline text-[10px] text-muted-foreground/60 font-medium">
+                              Duty
+                            </span>
+                          )}
 
-                  {/* Rich Tooltip */}
+                          {/* Mobile Status Dot */}
+                          <span className="sm:hidden">
+                            {day.status === 'completed' && (
+                              <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block" />
+                            )}
+                            {day.status === 'partial' && (
+                              <span className="h-2 w-2 rounded-full bg-amber-500 inline-block" />
+                            )}
+                            {day.status === 'in_progress' && (
+                              <span className="h-2 w-2 rounded-full bg-blue-500 inline-block animate-pulse" />
+                            )}
+                            {day.status === 'missed' && (
+                              <span className="h-2 w-2 rounded-full bg-rose-500 inline-block" />
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Bottom Row / Body Details (clears corner expand icon cleanly on both mobile & desktop) */}
+                        {day.round && (day.round.totalDepartments > 0 || day.round.scheduledCount) ? (
+                          <div className="mt-auto pt-1 pb-4 sm:pb-0 sm:pr-6 w-full flex items-center justify-between text-[10px] sm:text-[11px] leading-tight text-muted-foreground">
+                            <span className="font-semibold sm:font-medium text-foreground truncate md:hidden">
+                              {compactMetric}
+                            </span>
+                            <span className="font-medium text-foreground truncate hidden md:inline">
+                              {day.round.totalDepartments > 0
+                                ? `${day.round.completedDepartments}/${day.round.totalDepartments} depts`
+                                : `${day.round.scheduledCount} on duty`}
+                            </span>
+                            {day.round.totalIssuesReported > 0 && (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold hidden sm:flex items-center gap-0.5 shrink-0 text-[10px]">
+                                <AlertTriangle className="h-3 w-3" />
+                                {day.round.totalIssuesReported}
+                              </span>
+                            )}
+                          </div>
+                        ) : day.isWorkingDay && day.status === 'scheduled' ? (
+                          <div className="mt-auto text-[10px] text-muted-foreground/60 hidden sm:block">
+                            Scheduled
+                          </div>
+                        ) : null}
+                      </button>
+                    </TooltipTrigger>
+
+                    {/* Dedicated Small Corner Button to Open Full Day Details Window */}
+                    {day.round && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailDay(day)}
+                        aria-label={`Open full round details for ${day.date}`}
+                        title="Open full round details"
+                        className="absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 z-10 h-3.5 w-3.5 sm:h-5 sm:w-5 rounded flex items-center justify-center bg-background/80 hover:bg-primary hover:text-primary-foreground text-muted-foreground border border-border/60 shadow-sm transition-colors"
+                      >
+                        <Maximize2 className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Rich Hover Tooltip (Desktop) */}
                   <TooltipContent side="top" className="text-xs p-3 max-w-sm shadow-lg">
                     <div className="space-y-1.5">
                       <p className="font-semibold text-sm">
-                        {new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', {
-                          weekday: 'long',
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {formatCalendarFullDate(day.date)}
                       </p>
                       <div className="flex items-center gap-1.5 pt-0.5">
                         <span className="font-medium text-muted-foreground">Status:</span>
@@ -379,67 +517,7 @@ export function RoundCalendar({
                           {STATUS_LABELS[day.status]}
                         </span>
                       </div>
-
-                      {/* Team Breakdown in All Engineers View */}
-                      {day.round?.teamBreakdown && day.round.teamBreakdown.length > 0 && (
-                        <div className="pt-2 border-t border-border/40 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] font-semibold text-foreground">
-                            <span>Biomedical Team on Duty</span>
-                            <span className="text-muted-foreground font-normal">
-                              {day.round.completedCount} of {day.round.scheduledCount} done
-                            </span>
-                          </div>
-                          <div className="space-y-1 max-h-36 overflow-y-auto">
-                            {day.round.teamBreakdown.map((eng) => (
-                              <div
-                                key={eng.id}
-                                className="flex items-center justify-between gap-2 text-[11px] bg-muted/30 px-2 py-1 rounded"
-                              >
-                                <div className="truncate">
-                                  <span className="font-medium text-foreground">{eng.name}</span>
-                                  {eng.hospital && (
-                                    <span className="text-[10px] text-muted-foreground ml-1">
-                                      ({eng.hospital})
-                                    </span>
-                                  )}
-                                </div>
-                                <span
-                                  className={cn(
-                                    'text-[10px] font-semibold capitalize shrink-0',
-                                    eng.status === 'completed' && 'text-emerald-500',
-                                    eng.status === 'in_progress' && 'text-blue-500',
-                                    eng.status === 'missed' && 'text-rose-500',
-                                    eng.status === 'scheduled' && 'text-muted-foreground'
-                                  )}
-                                >
-                                  {eng.status?.replace('_', ' ')}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Department inspection metrics */}
-                      {day.round && day.round.totalDepartments > 0 && (
-                        <div className="pt-1.5 border-t border-border/40 space-y-0.5 text-muted-foreground text-[11px]">
-                          <p>
-                            <span className="font-medium text-foreground">
-                              {day.round.completedDepartments} of {day.round.totalDepartments}
-                            </span>{' '}
-                            departments completed
-                          </p>
-                          {day.round.totalIssuesReported > 0 && (
-                            <p className="text-amber-500 font-medium flex items-center gap-1">
-                              <AlertTriangle className="h-3 w-3" />
-                              {day.round.totalIssuesReported} issue(s) reported
-                            </p>
-                          )}
-                          {day.round.totalNotes > 0 && (
-                            <p>{day.round.totalNotes} visit note(s) logged</p>
-                          )}
-                        </div>
-                      )}
+                      <DayRoundDetailsBody day={day} interactive={false} />
                     </div>
                   </TooltipContent>
                 </Tooltip>
@@ -473,6 +551,64 @@ export function RoundCalendar({
           Showing <span className="font-semibold text-foreground">{summary.totalWorkingDays}</span> {isTeamView ? 'total scheduled engineer shifts' : 'scheduled working days'} for this month
         </div>
       </div>
+
+      {/* Responsive Full Day Details Window (Mobile & Desktop) */}
+      <Dialog open={Boolean(detailDay)} onOpenChange={(open) => !open && setDetailDay(null)}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md rounded-xl max-h-[85vh] overflow-y-auto">
+          {detailDay && (
+            <>
+              <DialogHeader className="text-left space-y-2">
+                <div className="flex items-start justify-between gap-2 pr-6">
+                  <DialogTitle className="text-base sm:text-lg leading-snug">
+                    {formatCalendarFullDate(detailDay.date)}
+                  </DialogTitle>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      'shrink-0 text-[11px] font-semibold',
+                      STATUS_BADGE_CLASSES[detailDay.status]
+                    )}
+                  >
+                    {STATUS_LABELS[detailDay.status]}
+                  </Badge>
+                </div>
+                <DialogDescription className="text-xs">
+                  Daily inspection round summary and engineer breakdown for this date.
+                </DialogDescription>
+              </DialogHeader>
+
+              <DayRoundDetailsBody day={detailDay} interactive />
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-3 border-t">
+                {detailDay.round?.id && !detailDay.round.teamBreakdown?.length && (
+                  <Button asChild size="sm" className="gap-1.5 flex-1">
+                    <Link href={`/rounds/${detailDay.round.id}`}>
+                      Open Full Round Details
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                )}
+                {onDayClick && detailDay.round && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 flex-1"
+                    onClick={() => {
+                      const targetDate = detailDay.date;
+                      setDetailDay(null);
+                      onDayClick(targetDate);
+                    }}
+                  >
+                    <Filter className="h-3.5 w-3.5" />
+                    Filter Recent Rounds
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

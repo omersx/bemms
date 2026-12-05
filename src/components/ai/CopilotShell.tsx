@@ -19,9 +19,18 @@ interface CopilotShellProps {
   children: React.ReactNode;
   /** Render the interactive Copilot toggle and drawer only when enabled for the user's organization */
   enabled?: boolean;
+  /** Whether at least one AI model provider is currently configured */
+  modelConfigured?: boolean;
+  /** Whether the user has admin permissions to configure Copilot providers */
+  canConfigure?: boolean;
 }
 
-export function CopilotShell({ children, enabled = false }: CopilotShellProps) {
+export function CopilotShell({
+  children,
+  enabled = false,
+  modelConfigured = true,
+  canConfigure = false,
+}: CopilotShellProps) {
   const pathname = usePathname();
   const context = useMemo(() => resolveContextFromPath(pathname), [pathname]);
 
@@ -30,7 +39,11 @@ export function CopilotShell({ children, enabled = false }: CopilotShellProps) {
   }
 
   return (
-    <CopilotProvider initialContext={context}>
+    <CopilotProvider
+      initialContext={context}
+      initialModelConfigured={modelConfigured}
+      canConfigure={canConfigure}
+    >
       {children}
       <CopilotToggle />
       <CopilotPanel />

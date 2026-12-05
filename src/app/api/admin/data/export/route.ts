@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth, requireRole } from '@/lib/auth/rbac';
+import { getHttpStatusForError, requireAuth, requireRole } from '@/lib/auth/rbac';
 import { db } from '@/lib/db';
 import { generateCSV } from '@/lib/utils/export';
 import * as XLSX from 'xlsx';
@@ -307,8 +307,9 @@ export async function GET(req: NextRequest) {
 
     return new NextResponse('Export complete', { status: 200 });
   } catch (error: any) {
-    return new NextResponse(JSON.stringify({ error: error.message || 'Export failed' }), {
-      status: 500,
+    const status = getHttpStatusForError(error);
+    return new NextResponse(JSON.stringify({ error: error?.message || 'Export failed' }), {
+      status,
       headers: { 'Content-Type': 'application/json' },
     });
   }

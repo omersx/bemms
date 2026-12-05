@@ -9,11 +9,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ArrowLeft, DollarSign, Wrench, Briefcase, Settings } from 'lucide-react';
 import Link from 'next/link';
 
-function formatCurrency(amount: number) {
+function formatCurrency(cents: number) {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
-  }).format(amount || 0);
+  }).format((cents || 0) / 100);
 }
 
 export default async function CostReportPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
@@ -38,7 +38,7 @@ export default async function CostReportPage({ searchParams }: { searchParams: P
     return data.byCostType.find(c => c.costType === type)?.totalAmount || 0;
   };
 
-  const partsAmount = getAmountByType('parts');
+  const partsAmount = getAmountByType('part');
   const vendorAmount = getAmountByType('vendor_service');
   const laborAmount = getAmountByType('labor');
 

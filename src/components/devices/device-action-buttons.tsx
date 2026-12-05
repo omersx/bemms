@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import { Button } from "@/components/ui/button"
-import { AlertTriangle, QrCode, Edit, ArrowLeftRight, Activity } from "lucide-react"
+import { AlertTriangle, QrCode, Edit, ArrowLeftRight, Activity, Archive } from "lucide-react"
 import Link from "next/link"
 import { TransferDeviceDialog } from "./transfer-device-dialog"
 import { ChangeStatusDialog } from "./change-status-dialog"
+import { DecommissionDeviceDialog } from "./decommission-device-dialog"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 
@@ -34,12 +35,14 @@ export function DeviceActionButtons({
   const tCommon = useTranslations('common')
   const [transferOpen, setTransferOpen] = React.useState(false)
   const [statusOpen, setStatusOpen] = React.useState(false)
+  const [decommissionOpen, setDecommissionOpen] = React.useState(false)
 
   const canReport = allowedActions.includes("report_problem")
   const canViewQr = allowedActions.includes("view_qr")
   const canEdit = allowedActions.includes("edit")
   const canTransfer = allowedActions.includes("transfer")
   const canChangeStatus = allowedActions.includes("change_status")
+  const canDecommission = allowedActions.includes("decommission")
 
   const handleRefresh = () => {
     router.refresh()
@@ -100,6 +103,18 @@ export function DeviceActionButtons({
             {t('changeStatus.title')}
           </Button>
         )}
+
+        {canDecommission && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-destructive border-destructive/40 hover:bg-destructive/10"
+            onClick={() => setDecommissionOpen(true)}
+          >
+            <Archive className="w-4 h-4 me-1.5" />
+            Decommission
+          </Button>
+        )}
       </div>
 
       {/* Transfer Dialog */}
@@ -121,6 +136,15 @@ export function DeviceActionButtons({
         deviceId={deviceId}
         deviceName={deviceName}
         currentStatus={currentStatus}
+        onSuccess={handleRefresh}
+      />
+
+      {/* Decommission / Archive Dialog */}
+      <DecommissionDeviceDialog
+        open={decommissionOpen}
+        onOpenChange={setDecommissionOpen}
+        deviceId={deviceId}
+        deviceName={deviceName}
         onSuccess={handleRefresh}
       />
     </>

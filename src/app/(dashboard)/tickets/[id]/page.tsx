@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth"
 import { hasRole } from "@/lib/auth/rbac"
 import { getTicketById, getTicketComments, getTicketTimeline, getTicketSignatures } from "@/lib/actions/tickets"
-import { getUsers } from "@/lib/actions/users"
+import { getAssignableEngineers } from "@/lib/actions/users"
 import { db } from "@/lib/db"
 import { engineerProfiles } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
@@ -67,11 +67,18 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
   const tCommon = await getTranslations("common")
   const locale = await getLocale()
 
+  // Role checking
+  const session = await auth()
+  const currentUser = session?.user as { roles?: string[] } | undefined
+  const userRoles = currentUser?.roles || []
+  const isBiomed = hasRole(userRoles, 'BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR', 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN')
+  const isStaffOnly = hasRole(userRoles, 'STAFF', 'DEPT_MGR') && !isBiomed
+
   const [ticketRes, commentsRes, timelineRes, usersRes, signaturesRes] = await Promise.all([
     getTicketById(ticketId),
     getTicketComments(ticketId),
     getTicketTimeline(ticketId),
-    getUsers(),
+    isBiomed ? getAssignableEngineers() : Promise.resolve({ success: true, data: [] }),
     getTicketSignatures(ticketId),
   ])
 
@@ -82,13 +89,6 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
   const signatures = (signaturesRes?.success && Array.isArray(signaturesRes.data?.signatures)) ? signaturesRes.data.signatures : []
 
   if (!ticket) return <div className="p-8 text-center text-muted-foreground">{t('noTickets')}</div>
-
-  // Role checking
-  const session = await auth()
-  const currentUser = session?.user as { roles?: string[] } | undefined
-  const userRoles = currentUser?.roles || []
-  const isBiomed = hasRole(userRoles, 'BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR', 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN')
-  const isStaffOnly = hasRole(userRoles, 'STAFF', 'DEPT_MGR') && !isBiomed
 
   let engineerProfile: any = null
   if (ticket.assignedEngineerUserId) {

@@ -5,10 +5,19 @@ import { eq, and, or } from 'drizzle-orm';
 import { RoleCode, SessionUser } from '@/lib/auth/types';
 
 export class AuthorizationError extends Error {
-  constructor(message: string = 'Unauthorized') {
+  statusCode: number;
+  constructor(message: string = 'Unauthorized', statusCode: number = 403) {
     super(message);
     this.name = 'AuthorizationError';
+    this.statusCode = statusCode;
   }
+}
+
+export function getHttpStatusForError(error: unknown): number {
+  if (error instanceof AuthorizationError) {
+    return error.statusCode;
+  }
+  return 500;
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
@@ -19,13 +28,19 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
 export async function requireAuth(): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) {
-    throw new AuthorizationError('Authentication required');
+    throw new AuthorizationError('Authentication required', 401);
   }
   return user;
 }
 
+export const ADMIN_ROLES: RoleCode[] = ['SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN'];
+
 export function hasRole(userRoles: string[], ...roles: RoleCode[]): boolean {
   return roles.some(role => userRoles.includes(role));
+}
+
+export function isAdminRole(userRoles: string[]): boolean {
+  return hasRole(userRoles, ...ADMIN_ROLES);
 }
 
 export async function requireRole(...roles: RoleCode[]): Promise<SessionUser> {
@@ -61,6 +76,43 @@ export async function requireScope(params: { organizationId?: string, hospitalId
   }
   
   return user;
+}
+
+export async function hasPermission(
+  userId: string,
+  userRoles: string[],
+  module: string,
+  action: string
+): Promise<boolean> {
+  if (userRoles.includes('SYS_ADMIN')) {
+    return true;
+  }
+
+  const assignedRoles = await db
+    .select({ roleId: userRoleAssignments.roleId })
+    .from(userRoleAssignments)
+    .where(eq(userRoleAssignments.userId, userId));
+
+  if (!assignedRoles.length) {
+    return false;
+  }
+
+  const roleIds = assignedRoles.map((r) => r.roleId);
+
+  const permCheck = await db
+    .select({ id: rolePermissions.permissionId })
+    .from(rolePermissions)
+    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+    .where(
+      and(
+        or(...roleIds.map((id) => eq(rolePermissions.roleId, id))),
+        eq(permissions.module, module as any),
+        eq(permissions.action, action as any)
+      )
+    )
+    .limit(1);
+
+  return permCheck.length > 0;
 }
 
 export async function requirePermission(module: string, action: string): Promise<SessionUser> {

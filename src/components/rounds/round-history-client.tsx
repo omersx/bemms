@@ -68,6 +68,7 @@ export function RoundHistoryClient({
   const [isPending, startTransition] = useTransition();
 
   // Filters for recent rounds list
+  const [activeTab, setActiveTab] = useState<string>('calendar');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -107,9 +108,10 @@ export function RoundHistoryClient({
     });
   };
 
-  // Handle clicking a specific day on the calendar
+  // Handle clicking "Filter Recent Rounds" inside a day details modal
   const handleDayClick = (dateStr: string) => {
-    setSelectedDate((prev) => (prev === dateStr ? null : dateStr));
+    setSelectedDate(dateStr);
+    setActiveTab('history');
   };
 
   // Filtered rounds history
@@ -284,7 +286,7 @@ export function RoundHistoryClient({
       </div>
 
       {/* Main View Tabs */}
-      <Tabs defaultValue="calendar" className="space-y-6">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <TabsList className="grid w-full sm:w-auto grid-cols-2 sm:inline-flex">
             <TabsTrigger value="calendar" className="gap-1.5 text-xs sm:text-sm">

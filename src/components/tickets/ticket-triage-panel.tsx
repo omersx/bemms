@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { CheckCircle, Stethoscope, AlertTriangle, Loader2, Sparkles } from "lucide-react"
@@ -21,6 +21,7 @@ export function TicketTriagePanel({
   engineers: any[]
 }) {
   const router = useRouter()
+  const formUid = useId()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [selectedPriority, setSelectedPriority] = useState(currentPriority)
@@ -94,11 +95,11 @@ export function TicketTriagePanel({
           {/* Row 1: Priority & Maintenance Type (2 columns on mobile) */}
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
             <div>
-              <Label htmlFor="priorityCode" className="text-xs font-medium text-foreground">
+              <Label htmlFor={`${formUid}-priorityCode`} className="text-xs font-medium text-foreground">
                 Priority
               </Label>
               <select
-                id="priorityCode"
+                id={`${formUid}-priorityCode`}
                 name="priorityCode"
                 value={selectedPriority}
                 onChange={(e) => setSelectedPriority(e.target.value)}
@@ -112,11 +113,11 @@ export function TicketTriagePanel({
             </div>
 
             <div>
-              <Label htmlFor="selectedMaintenanceType" className="text-xs font-medium text-foreground">
+              <Label htmlFor={`${formUid}-selectedMaintenanceType`} className="text-xs font-medium text-foreground">
                 Maintenance Type
               </Label>
               <select
-                id="selectedMaintenanceType"
+                id={`${formUid}-selectedMaintenanceType`}
                 name="selectedMaintenanceType"
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
@@ -136,14 +137,14 @@ export function TicketTriagePanel({
           {isPriorityChanged && (
             <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/30 p-2.5 border border-amber-200 dark:border-amber-800/60 animate-in fade-in slide-in-from-top-1 duration-150 space-y-1">
               <Label
-                htmlFor="priorityReason"
+                htmlFor={`${formUid}-priorityReason`}
                 className="text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5"
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 Priority Justification (Required)
               </Label>
               <Textarea
-                id="priorityReason"
+                id={`${formUid}-priorityReason`}
                 name="priorityReason"
                 placeholder="Explain why priority is being changed from original report..."
                 rows={2}
@@ -156,11 +157,11 @@ export function TicketTriagePanel({
           {/* Row 2: Technical Category & Assign To (2 columns on mobile) */}
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
             <div>
-              <Label htmlFor="selectedTechnicalCategory" className="text-xs font-medium text-foreground">
+              <Label htmlFor={`${formUid}-selectedTechnicalCategory`} className="text-xs font-medium text-foreground">
                 Technical Category
               </Label>
               <select
-                id="selectedTechnicalCategory"
+                id={`${formUid}-selectedTechnicalCategory`}
                 name="selectedTechnicalCategory"
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
@@ -176,11 +177,11 @@ export function TicketTriagePanel({
             </div>
 
             <div>
-              <Label htmlFor="assignedEngineerUserId" className="text-xs font-medium text-foreground">
+              <Label htmlFor={`${formUid}-assignedEngineerUserId`} className="text-xs font-medium text-foreground">
                 Assign To
               </Label>
               <select
-                id="assignedEngineerUserId"
+                id={`${formUid}-assignedEngineerUserId`}
                 name="assignedEngineerUserId"
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
@@ -196,11 +197,11 @@ export function TicketTriagePanel({
 
           {/* Internal Triage Note: Compact 1-row textarea on mobile */}
           <div>
-            <Label htmlFor="internalTriageNote" className="text-xs font-medium text-foreground">
+            <Label htmlFor={`${formUid}-internalTriageNote`} className="text-xs font-medium text-foreground">
               Internal Triage Note <span className="text-[11px] text-muted-foreground font-normal">(visible only to biomedical)</span>
             </Label>
             <Textarea
-              id="internalTriageNote"
+              id={`${formUid}-internalTriageNote`}
               name="internalTriageNote"
               placeholder="e.g. Initial triage check: power cord tested, suspect PCB failure..."
               rows={1}

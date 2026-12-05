@@ -28,9 +28,9 @@ export function AdminLayoutClient({ copilotEnabled, children }: AdminLayoutClien
   ];
 
   return (
-    <div className="flex flex-col md:flex-row min-h-[calc(100vh-4rem)] gap-6 p-4 md:p-6 lg:p-8">
-      <aside className="w-full md:w-64 shrink-0">
-        <nav className="flex flex-row md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
+    <div className="flex flex-col lg:flex-row min-h-[calc(100vh-4rem)] gap-6 p-2 sm:p-4 lg:p-6">
+      <aside className="w-full lg:w-60 shrink-0">
+        <nav className="flex flex-row lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0">
           {adminNav.map((item) => {
             const isActive =
               pathname === item.href ||

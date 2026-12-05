@@ -62,14 +62,14 @@ export function MaintenanceNav({
   return (
     <div
       className={cn(
-        "flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3 mb-6",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3 mb-6 min-w-0 w-full",
         className
       )}
     >
       {/* Navigation Tabs */}
       <nav
         aria-label="Maintenance navigation"
-        className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5"
+        className="flex flex-wrap items-center gap-1 min-w-0 flex-1 py-0.5"
       >
         {tabs.map((tab) => {
           const active = isTabActive(tab.href, tab.exact)

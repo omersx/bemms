@@ -22,6 +22,7 @@ import { DeviceSignaturesTab } from "@/components/devices/device-signatures-tab"
 import { DeviceDocumentsTab } from "@/components/devices/device-documents-tab"
 import { TicketStatusBadge } from "@/components/tickets/ticket-badges"
 import { DeviceMiniQr } from "@/components/devices/device-mini-qr"
+import { AccessDenied } from "@/components/shared/access-denied"
 import { AlertTriangle, Wrench, ShieldCheck, FileText, Activity, MapPin, Ticket } from "lucide-react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
@@ -78,6 +79,9 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
   const documents = (documentsResult?.success && Array.isArray(documentsResult.data)) ? documentsResult.data : []
 
   if (!device) {
+    if (profileResult?.code === 'FORBIDDEN') {
+      return <AccessDenied requiredPermission="DEVICES:VIEW" />
+    }
     return (
       <div className="p-12 text-center">
         <h2 className="text-xl font-semibold mb-2">{t('detail.notFound')}</h2>
@@ -259,36 +263,38 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
               </CardContent>
             </Card>
 
-            {/* Purchase & Warranty Card */}
-            <Card className="md:col-span-2">
-              <CardHeader><CardTitle className="text-base">{t('detail.purchaseWarranty')}</CardTitle></CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 text-sm">
-                <div>
-                  <span className="text-muted-foreground block text-xs">{t('detail.purchaseDate')}</span>
-                  <span>{device.purchaseDate ? new Date(device.purchaseDate).toLocaleDateString() : "—"}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-xs">{t('detail.purchaseCost')}</span>
-                  <span>{device.purchaseCost ? `${device.currency || "USD"} ${device.purchaseCost}` : "—"}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-xs">{t('detail.installationDate')}</span>
-                  <span>{device.installationDate ? new Date(device.installationDate).toLocaleDateString() : "—"}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-xs">{t('detail.warrantyStart')}</span>
-                  <span>{device.warrantyStartDate ? new Date(device.warrantyStartDate).toLocaleDateString() : "—"}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-xs">{t('detail.warrantyEnd')}</span>
-                  <span>{device.warrantyEndDate ? new Date(device.warrantyEndDate).toLocaleDateString() : "—"}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block text-xs">{t('detail.lifecycleStatus')}</span>
-                  <span className="capitalize font-medium">{device.lifecycleStatus}</span>
-                </div>
-              </CardContent>
-            </Card>
+            {/* Purchase & Warranty Card (hidden from clinical staff) */}
+            {(showTechnical || profile?.profileLevel === 'admin') && (
+              <Card className="md:col-span-2">
+                <CardHeader><CardTitle className="text-base">{t('detail.purchaseWarranty')}</CardTitle></CardHeader>
+                <CardContent className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 text-sm">
+                  <div>
+                    <span className="text-muted-foreground block text-xs">{t('detail.purchaseDate')}</span>
+                    <span>{device.purchaseDate ? new Date(device.purchaseDate).toLocaleDateString() : "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-xs">{t('detail.purchaseCost')}</span>
+                    <span>{device.purchaseCost ? `${device.currency || "USD"} ${device.purchaseCost}` : "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-xs">{t('detail.installationDate')}</span>
+                    <span>{device.installationDate ? new Date(device.installationDate).toLocaleDateString() : "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-xs">{t('detail.warrantyStart')}</span>
+                    <span>{device.warrantyStartDate ? new Date(device.warrantyStartDate).toLocaleDateString() : "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-xs">{t('detail.warrantyEnd')}</span>
+                    <span>{device.warrantyEndDate ? new Date(device.warrantyEndDate).toLocaleDateString() : "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-xs">{t('detail.lifecycleStatus')}</span>
+                    <span className="capitalize font-medium">{device.lifecycleStatus}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Active Tickets Display */}
             {activeTickets.length > 0 && (

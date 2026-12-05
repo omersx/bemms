@@ -4,11 +4,13 @@ import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
-import { use } from "react"
 import { DeviceQrCard } from "@/components/devices/device-qr-card"
+import { AccessDenied } from "@/components/shared/access-denied"
 
-export default function DeviceQrPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params)
+export const dynamic = "force-dynamic"
+
+export default async function DeviceQrPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   return <QrContent deviceId={id} />
 }
 
@@ -17,6 +19,10 @@ async function QrContent({ deviceId }: { deviceId: string }) {
     getDeviceById(deviceId),
     getActiveQrLabel(deviceId),
   ])
+
+  if ((deviceResult as any)?.code === "FORBIDDEN") {
+    return <AccessDenied requiredPermission="DEVICES:VIEW" />
+  }
 
   const device = deviceResult?.success ? deviceResult.data : null
   const qrLabel = qrResult?.success ? qrResult.data : null

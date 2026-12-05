@@ -56,6 +56,7 @@ export const transferDeviceSchema = z.object({
   destinationHospitalId: z.string().uuid(),
   destinationDepartmentId: z.string().uuid(),
   destinationLocationId: z.string().uuid().optional(),
+  exactLocationDescription: z.string().max(200).optional(),
   transferReason: z.enum(['relocation', 'temporary_loan', 'department_change', 'correction', 'replacement', 'workshop', 'storage', 'other']),
   notes: z.string().max(500).optional(),
 });

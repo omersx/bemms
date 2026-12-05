@@ -8,12 +8,13 @@ import {
   deviceCategories, serviceTickets,
 } from '@/lib/db/schema';
 import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
+import { getDeviceScopeContext, isDeviceInScope } from '@/lib/auth/device-scope';
 import { createAuditLog } from '@/lib/audit';
 import {
   createDeviceSchema, updateDeviceSchema, transferDeviceSchema,
   changeDeviceStatusSchema, decommissionDeviceSchema,
 } from '@/lib/validators/devices';
-import { eq, desc, and, or, ilike, sql, inArray } from 'drizzle-orm';
+import { eq, desc, and, or, ilike, sql, inArray, ne } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
 function generateOpaqueReference(): string {
@@ -28,6 +29,18 @@ function generateInternalCode(): string {
 
 // ── List / Search ───────────────────────────────────────────────────────────────
 
+const VALID_DEVICE_STATUSES = new Set([
+  'operational',
+  'operational_with_limitations',
+  'under_maintenance',
+  'under_repair',
+  'waiting_for_parts',
+  'awaiting_release',
+  'out_of_service',
+  'standby',
+  'decommissioned',
+]);
+
 export async function getDevices(filters?: {
   search?: string;
   organizationId?: string;
@@ -37,18 +50,34 @@ export async function getDevices(filters?: {
   manufacturerId?: string;
   status?: string;
   criticality?: string;
+  includeDecommissioned?: boolean;
   page?: number;
   pageSize?: number;
 }) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
+    const scope = await getDeviceScopeContext(session);
+    if (scope.departmentIds !== null && scope.departmentIds.length === 0) {
+      return { success: true, data: [] };
+    }
+
     const conditions: any[] = [];
-    if (filters?.organizationId) conditions.push(eq(devices.organizationId, filters.organizationId));
+    if (scope.organizationId) conditions.push(eq(devices.organizationId, scope.organizationId));
+    else if (filters?.organizationId) conditions.push(eq(devices.organizationId, filters.organizationId));
+
+    if (scope.departmentIds !== null) {
+      conditions.push(inArray(devices.departmentId, scope.departmentIds));
+    }
     if (filters?.hospitalId) conditions.push(eq(devices.hospitalId, filters.hospitalId));
     if (filters?.departmentId) conditions.push(eq(devices.departmentId, filters.departmentId));
     if (filters?.categoryId) conditions.push(eq(devices.deviceCategoryId, filters.categoryId));
     if (filters?.manufacturerId) conditions.push(eq(devices.manufacturerId, filters.manufacturerId));
-    if (filters?.status) conditions.push(eq(devices.currentStatusCode, filters.status as any));
+    if (filters?.status && VALID_DEVICE_STATUSES.has(filters.status)) {
+      conditions.push(eq(devices.currentStatusCode, filters.status as any));
+    } else if (!filters?.includeDecommissioned) {
+      conditions.push(ne(devices.lifecycleStatus, 'decommissioned'));
+      conditions.push(ne(devices.lifecycleStatus, 'archived'));
+    }
     if (filters?.criticality) conditions.push(eq(devices.criticalityLevel, filters.criticality as any));
     if (filters?.search) {
       conditions.push(
@@ -87,7 +116,7 @@ export async function getDevices(filters?: {
 }
 
 export async function getDeviceById(id: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
     const data = await db.query.devices.findFirst({
       where: eq(devices.id, id),
@@ -102,6 +131,13 @@ export async function getDeviceById(id: string) {
         assignedEngineer: true,
       },
     });
+    if (!data) return { success: false, error: 'Device not found' };
+
+    const scope = await getDeviceScopeContext(session);
+    if (!isDeviceInScope(data, scope)) {
+      return { success: false, error: 'Access denied: device is outside your department scope', code: 'FORBIDDEN' as const };
+    }
+
     return { success: true, data };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -123,7 +159,45 @@ export async function createDevice(input: unknown) {
   });
 
   try {
+    const normalizedAsset = validated.data.assetNumber.trim();
+    const normalizedSerial = validated.data.serialNumber?.trim() || undefined;
+
     return await db.transaction(async (tx) => {
+      // Enforce unique assetNumber per organization (case-insensitive)
+      const duplicateAsset = await tx.query.devices.findFirst({
+        where: and(
+          eq(devices.organizationId, validated.data.organizationId),
+          sql`lower(trim(${devices.assetNumber})) = ${normalizedAsset.toLowerCase()}`,
+          ne(devices.lifecycleStatus, 'archived'),
+        ),
+        columns: { id: true, name: true, internalCode: true, assetNumber: true },
+      });
+      if (duplicateAsset) {
+        return {
+          success: false,
+          field: 'assetNumber',
+          error: `Asset number "${normalizedAsset}" is already used by ${duplicateAsset.name} (${duplicateAsset.internalCode}).`,
+        };
+      }
+
+      if (normalizedSerial) {
+        const duplicateSerial = await tx.query.devices.findFirst({
+          where: and(
+            eq(devices.organizationId, validated.data.organizationId),
+            sql`lower(trim(${devices.serialNumber})) = ${normalizedSerial.toLowerCase()}`,
+            ne(devices.lifecycleStatus, 'archived'),
+          ),
+          columns: { id: true, name: true, internalCode: true, serialNumber: true },
+        });
+        if (duplicateSerial) {
+          return {
+            success: false,
+            field: 'serialNumber',
+            error: `Serial number "${normalizedSerial}" is already used by ${duplicateSerial.name} (${duplicateSerial.internalCode}).`,
+          };
+        }
+      }
+
       const internalCode = generateInternalCode();
       const opaqueReference = generateOpaqueReference();
 
@@ -175,6 +249,8 @@ export async function createDevice(input: unknown) {
 
       const [newDevice] = await tx.insert(devices).values({
         ...validated.data,
+        assetNumber: normalizedAsset,
+        serialNumber: normalizedSerial,
         deviceCategoryId: categoryId,
         criticalityLevel: resolvedCriticality,
         riskClassification: resolvedRisk,
@@ -249,6 +325,46 @@ export async function updateDevice(id: string, input: unknown) {
     });
 
     return await db.transaction(async (tx) => {
+      if (validated.data.assetNumber) {
+        const normalizedAsset = validated.data.assetNumber.trim();
+        const duplicateAsset = await tx.query.devices.findFirst({
+          where: and(
+            eq(devices.organizationId, device.organizationId),
+            sql`lower(trim(${devices.assetNumber})) = ${normalizedAsset.toLowerCase()}`,
+            ne(devices.id, id),
+            ne(devices.lifecycleStatus, 'archived'),
+          ),
+          columns: { id: true, name: true, internalCode: true },
+        });
+        if (duplicateAsset) {
+          return {
+            success: false,
+            field: 'assetNumber',
+            error: `Asset number "${normalizedAsset}" is already used by ${duplicateAsset.name} (${duplicateAsset.internalCode}).`,
+          };
+        }
+      }
+
+      if (validated.data.serialNumber) {
+        const normalizedSerial = validated.data.serialNumber.trim();
+        const duplicateSerial = await tx.query.devices.findFirst({
+          where: and(
+            eq(devices.organizationId, device.organizationId),
+            sql`lower(trim(${devices.serialNumber})) = ${normalizedSerial.toLowerCase()}`,
+            ne(devices.id, id),
+            ne(devices.lifecycleStatus, 'archived'),
+          ),
+          columns: { id: true, name: true, internalCode: true },
+        });
+        if (duplicateSerial) {
+          return {
+            success: false,
+            field: 'serialNumber',
+            error: `Serial number "${normalizedSerial}" is already used by ${duplicateSerial.name} (${duplicateSerial.internalCode}).`,
+          };
+        }
+      }
+
       const [updated] = await tx.update(devices)
         .set({ ...validated.data, updatedByUserId: session.id, updatedAt: new Date() })
         .where(eq(devices.id, id))
@@ -276,6 +392,19 @@ export async function transferDeviceLocation(id: string, input: unknown) {
     const device = await db.query.devices.findFirst({ where: eq(devices.id, id) });
     if (!device) return { success: false, error: 'Device not found' };
 
+    const newExactLocation =
+      validated.data.exactLocationDescription !== undefined
+        ? validated.data.exactLocationDescription.trim() || null
+        : undefined;
+    const historyNoteParts: string[] = [];
+    if (newExactLocation) {
+      historyNoteParts.push(`Location: ${newExactLocation}`);
+    }
+    if (validated.data.notes?.trim()) {
+      historyNoteParts.push(validated.data.notes.trim());
+    }
+    const combinedHistoryNotes = historyNoteParts.length > 0 ? historyNoteParts.join(' — ') : null;
+
     return await db.transaction(async (tx) => {
       // Record location history
       await tx.insert(deviceLocationHistory).values({
@@ -288,7 +417,7 @@ export async function transferDeviceLocation(id: string, input: unknown) {
         newDepartmentId: validated.data.destinationDepartmentId,
         newLocationId: validated.data.destinationLocationId || null,
         transferReason: validated.data.transferReason,
-        notes: validated.data.notes,
+        notes: combinedHistoryNotes,
         changedByUserId: session.id,
       });
 
@@ -297,6 +426,7 @@ export async function transferDeviceLocation(id: string, input: unknown) {
         hospitalId: validated.data.destinationHospitalId,
         departmentId: validated.data.destinationDepartmentId,
         locationId: validated.data.destinationLocationId || null,
+        ...(newExactLocation !== undefined ? { exactLocationDescription: newExactLocation } : {}),
         updatedByUserId: session.id,
         updatedAt: new Date(),
       }).where(eq(devices.id, id)).returning();
@@ -305,7 +435,12 @@ export async function transferDeviceLocation(id: string, input: unknown) {
         action: 'TRANSFER', entityType: 'device', entityId: id,
         actorId: session.id,
         details: {
-          from: { hospitalId: device.hospitalId, departmentId: device.departmentId, locationId: device.locationId },
+          from: {
+            hospitalId: device.hospitalId,
+            departmentId: device.departmentId,
+            locationId: device.locationId,
+            exactLocationDescription: device.exactLocationDescription,
+          },
           to: validated.data,
         },
       });
@@ -380,15 +515,15 @@ export async function changeDeviceStatus(id: string, input: unknown) {
 
 export async function decommissionDevice(id: string, input: unknown) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'BIOMED_MGR');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'BIOMED_MGR');
   const validated = decommissionDeviceSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
   try {
     const device = await db.query.devices.findFirst({ where: eq(devices.id, id) });
     if (!device) return { success: false, error: 'Device not found' };
-    if (device.lifecycleStatus === 'decommissioned') {
-      return { success: false, error: 'Device is already decommissioned' };
+    if (device.lifecycleStatus === 'decommissioned' || device.lifecycleStatus === 'archived') {
+      return { success: false, error: 'Device is already decommissioned or archived' };
     }
 
     return await db.transaction(async (tx) => {
@@ -658,6 +793,7 @@ export async function getDeviceProfile(deviceId: string): Promise<{
   success: boolean;
   data?: RoleShapedDeviceProfile;
   error?: string;
+  code?: 'FORBIDDEN' | 'NOT_FOUND';
 }> {
   const session = await requireAuth();
   try {
@@ -675,11 +811,21 @@ export async function getDeviceProfile(deviceId: string): Promise<{
       },
     });
 
-    if (!device) return { success: false, error: 'Device not found' };
+    if (!device) return { success: false, error: 'Device not found', code: 'NOT_FOUND' };
+
+    const scope = await getDeviceScopeContext(session);
+    if (!isDeviceInScope(device, scope)) {
+      return {
+        success: false,
+        error: 'Access denied: device is outside your department scope',
+        code: 'FORBIDDEN',
+      };
+    }
 
     const roles = session.roles || [];
     const isSysAdmin = roles.includes('SYS_ADMIN');
     const isOrgAdmin = roles.includes('ORG_ADMIN');
+    const isHospAdmin = roles.includes('HOSP_ADMIN');
     const isBiomedMgr = roles.includes('BIOMED_MGR');
     const isBiomedEng = roles.includes('BIOMED_ENG');
     const isBiomedTech = roles.includes('BIOMED_TECH');
@@ -689,8 +835,8 @@ export async function getDeviceProfile(deviceId: string): Promise<{
     let visibleSections = ['overview', 'active-tickets', 'documents'];
     let allowedActions = ['report_problem', 'view_qr'];
 
-    if (isSysAdmin || isBiomedMgr || isBiomedEng) {
-      profileLevel = isSysAdmin && !isBiomedEng && !isBiomedMgr ? 'admin' : 'biomedical_engineer';
+    if (isSysAdmin || isOrgAdmin || isHospAdmin || isBiomedMgr || isBiomedEng) {
+      profileLevel = (isSysAdmin || isOrgAdmin || isHospAdmin) && !isBiomedEng && !isBiomedMgr ? 'admin' : 'biomedical_engineer';
       visibleSections = [
         'overview',
         'technical',
@@ -701,13 +847,13 @@ export async function getDeviceProfile(deviceId: string): Promise<{
         'documents',
       ];
       allowedActions = [
-        'report_problem',
+        ...(device.lifecycleStatus === 'active' ? ['report_problem'] : []),
         'view_qr',
         'edit',
-        'transfer',
-        'change_status',
-        'decommission',
-        'create_maintenance',
+        ...(device.lifecycleStatus === 'active' ? ['transfer', 'change_status', 'create_maintenance'] : []),
+        ...(device.lifecycleStatus === 'active' && (isSysAdmin || isOrgAdmin || isBiomedMgr)
+          ? ['decommission']
+          : []),
       ];
     } else if (isBiomedTech) {
       profileLevel = 'technician';
@@ -731,10 +877,20 @@ export async function getDeviceProfile(deviceId: string): Promise<{
       allowedActions = ['report_problem', 'view_qr'];
     }
 
+    const sanitizedDevice =
+      profileLevel === 'staff' || profileLevel === 'department_manager'
+        ? {
+            ...device,
+            purchaseCost: null,
+            purchaseDate: null,
+            technicalSpecifications: null,
+          }
+        : device;
+
     return {
       success: true,
       data: {
-        device,
+        device: sanitizedDevice,
         profileLevel,
         visibleSections,
         allowedActions,

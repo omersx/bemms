@@ -5,16 +5,16 @@ import {
   serviceTickets, serviceTicketComments, serviceTicketEvents, devices,
   recordVersions, electronicSignatures, signatureEvents, deviceStatusHistory,
   userAccessScopes, hospitals, departments, users,
-  engineerRounds, roundDepartmentVisits,
+  engineerRounds, roundDepartmentVisits, maintenanceTasks, maintenanceCosts,
 } from '@/lib/db/schema';
 import { revalidatePath } from 'next/cache';
-import { requireAuth, requireRole } from '@/lib/auth/rbac';
+import { requireAuth, requireRole, hasRole } from '@/lib/auth/rbac';
 import { createAuditLog } from '@/lib/audit';
 import {
   createTicketSchema, triageTicketSchema, assignTicketSchema,
   resolveTicketSchema, closeTicketSchema, cancelTicketSchema,
   reopenTicketSchema, createTicketCommentSchema, acceptTicketSchema,
-  updateTicketDeviceStatusSchema, RESOLUTION_DEVICE_STATUSES,
+  updateTicketDeviceStatusSchema, requestClarificationSchema, RESOLUTION_DEVICE_STATUSES,
 } from '@/lib/validators/tickets';
 import { eq, and, or, desc, ilike, notInArray, inArray, sql } from 'drizzle-orm';
 import { verifySignatureAuth, createSignatureEvent } from './signature-auth';
@@ -784,6 +784,63 @@ export async function resolveTicket(ticketId: string, input: unknown) {
         actorId: session.id, details: { action: 'resolve', signed: !!signatureRecord, ...validated.data },
       });
 
+      // Record optional repair costs (parts / labor) so Cost Reports include ticket repairs
+      const partsCents = Math.round((validated.data.partsCostUsd || 0) * 100);
+      const laborCents = Math.round((validated.data.laborCostUsd || 0) * 100);
+      if ((partsCents > 0 || laborCents > 0) && ticket.deviceId) {
+        let linkedTask = await tx.query.maintenanceTasks.findFirst({
+          where: eq(maintenanceTasks.serviceTicketId, ticketId),
+          columns: { id: true },
+        });
+        if (!linkedTask) {
+          const ym = `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+          const taskNumber = `TSK-${ym}-${String(Math.floor(Math.random() * 99999)).padStart(5, '0')}`;
+          const [createdTask] = await tx
+            .insert(maintenanceTasks)
+            .values({
+              taskNumber,
+              organizationId: ticket.organizationId,
+              hospitalId: ticket.hospitalId,
+              departmentId: ticket.departmentId,
+              locationId: ticket.locationId,
+              deviceId: ticket.deviceId,
+              serviceTicketId: ticketId,
+              maintenanceType: ticket.selectedMaintenanceType || 'corrective_maintenance',
+              title: ticket.title,
+              description: validated.data.resolutionSummary,
+              assignedEngineerUserId: ticket.assignedEngineerUserId || session.id,
+              priorityCode: ticket.priorityCode,
+              statusCode: 'closed',
+              startedAt: ticket.acceptedAt || ticket.createdAt || new Date(),
+              completedAt: new Date(),
+              createdByUserId: session.id,
+              updatedByUserId: session.id,
+            })
+            .returning({ id: maintenanceTasks.id });
+          linkedTask = createdTask;
+        }
+        if (linkedTask) {
+          if (partsCents > 0) {
+            await tx.insert(maintenanceCosts).values({
+              maintenanceTaskId: linkedTask.id,
+              costType: 'part',
+              amount: partsCents,
+              description: validated.data.partName || `Parts for ${ticket.ticketNumber}`,
+              recordedByUserId: session.id,
+            });
+          }
+          if (laborCents > 0) {
+            await tx.insert(maintenanceCosts).values({
+              maintenanceTaskId: linkedTask.id,
+              costType: 'labor',
+              amount: laborCents,
+              description: `Labor for ${ticket.ticketNumber}`,
+              recordedByUserId: session.id,
+            });
+          }
+        }
+      }
+
       return { success: true, data: updated, signature: signatureRecord };
     });
 
@@ -1234,6 +1291,83 @@ export async function updateTicketDeviceStatus(ticketId: string, input: unknown)
   }
 }
 
+// ── Request Clarification (Waiting for Requester) ───────────────────────────────
+
+export async function requestTicketClarification(ticketId: string, input: unknown) {
+  const session = await requireAuth();
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG', 'BIOMED_TECH');
+  const validated = requestClarificationSchema.safeParse(input);
+  if (!validated.success) return { success: false, error: validated.error.message };
+
+  try {
+    const ticket = await db.query.serviceTickets.findFirst({ where: eq(serviceTickets.id, ticketId) });
+    if (!ticket) return { success: false, error: 'Ticket not found' };
+    if (!['new', 'acknowledged', 'in_triage', 'in_progress'].includes(ticket.statusCode)) {
+      return { success: false, error: `Cannot request clarification when ticket is '${ticket.statusCode}'` };
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(serviceTickets)
+        .set({
+          statusCode: 'waiting_requester',
+          waitingReason: validated.data.question,
+          waitingDependencyType: 'requester',
+          updatedAt: new Date(),
+        })
+        .where(eq(serviceTickets.id, ticketId))
+        .returning();
+
+      await tx.insert(serviceTicketComments).values({
+        serviceTicketId: ticketId,
+        authorUserId: session.id,
+        visibility: 'public',
+        body: validated.data.question,
+      });
+
+      await tx.insert(serviceTicketEvents).values({
+        serviceTicketId: ticketId,
+        eventType: 'waiting_for_info',
+        previousValueJsonb: { statusCode: ticket.statusCode },
+        newValueJsonb: { statusCode: 'waiting_requester' },
+        reason: validated.data.question,
+        visibility: 'public',
+        actorUserId: session.id,
+      });
+
+      await createAuditLog(tx, {
+        action: 'UPDATE',
+        entityType: 'service_ticket',
+        entityId: ticketId,
+        actorId: session.id,
+        details: { action: 'request_clarification', previousStatus: ticket.statusCode, question: validated.data.question },
+      });
+
+      return { success: true, data: updated };
+    });
+
+    if (result.success && ticket.reportedByUserId) {
+      notifyReporterOnStatusChange({
+        ticketId,
+        ticketNumber: ticket.ticketNumber,
+        title: ticket.title,
+        organizationId: ticket.organizationId,
+        reporterUserId: ticket.reportedByUserId,
+        newStatus: 'waiting_requester',
+        actorName: session.fullName || session.email || 'Biomedical Engineer',
+      }).catch((err) => console.error('[Ticket] Clarification notification failed:', err));
+    }
+
+    revalidatePath(`/tickets/${ticketId}`);
+    revalidatePath('/tickets');
+    revalidatePath('/tickets/triage');
+
+    return result;
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
 // ── Add Comment ─────────────────────────────────────────────────────────────────
 
 export async function addTicketComment(ticketId: string, input: unknown) {
@@ -1242,29 +1376,75 @@ export async function addTicketComment(ticketId: string, input: unknown) {
   if (!validated.success) return { success: false, error: validated.error.message };
 
   try {
-    const [comment] = await db.insert(serviceTicketComments).values({
-      serviceTicketId: ticketId,
-      authorUserId: session.id,
-      visibility: validated.data.visibility,
-      body: validated.data.body,
-    }).returning();
+    const ticket = await db.query.serviceTickets.findFirst({ where: eq(serviceTickets.id, ticketId) });
+    if (!ticket) return { success: false, error: 'Ticket not found' };
+
+    const isBiomedActor = hasRole(
+      session.roles || [],
+      'BIOMED_ENG',
+      'BIOMED_TECH',
+      'BIOMED_MGR',
+      'SYS_ADMIN',
+      'ORG_ADMIN',
+      'HOSP_ADMIN'
+    );
+    const shouldReturnToTriage =
+      validated.data.visibility === 'public' &&
+      ticket.statusCode === 'waiting_requester' &&
+      (session.id === ticket.reportedByUserId || !isBiomedActor);
+
+    const comment = await db.transaction(async (tx) => {
+      const [inserted] = await tx.insert(serviceTicketComments).values({
+        serviceTicketId: ticketId,
+        authorUserId: session.id,
+        visibility: validated.data.visibility,
+        body: validated.data.body,
+      }).returning();
+
+      if (shouldReturnToTriage) {
+        await tx
+          .update(serviceTickets)
+          .set({
+            statusCode: 'in_triage',
+            waitingReason: null,
+            waitingDependencyType: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(serviceTickets.id, ticketId));
+
+        await tx.insert(serviceTicketEvents).values({
+          serviceTicketId: ticketId,
+          eventType: 'info_received',
+          previousValueJsonb: { statusCode: 'waiting_requester' },
+          newValueJsonb: { statusCode: 'in_triage' },
+          reason: validated.data.body.slice(0, 200),
+          visibility: 'public',
+          actorUserId: session.id,
+        });
+      }
+
+      return inserted;
+    });
+
+    if (shouldReturnToTriage) {
+      revalidatePath(`/tickets/${ticketId}`);
+      revalidatePath('/tickets');
+      revalidatePath('/tickets/triage');
+    }
 
     // Notify the other party about new comment (fire-and-forget)
     if (validated.data.visibility === 'public') {
-      const ticket = await db.query.serviceTickets.findFirst({ where: eq(serviceTickets.id, ticketId) });
-      if (ticket) {
-        notifyOnNewComment({
-          ticketId,
-          ticketNumber: ticket.ticketNumber,
-          title: ticket.title,
-          organizationId: ticket.organizationId,
-          commentAuthorUserId: session.id,
-          commentAuthorName: session.fullName || session.email || 'User',
-          reporterUserId: ticket.reportedByUserId,
-          assignedEngineerUserId: ticket.assignedEngineerUserId,
-          commentPreview: validated.data.body,
-        }).catch((err) => console.error('[Ticket] Comment notification failed:', err));
-      }
+      notifyOnNewComment({
+        ticketId,
+        ticketNumber: ticket.ticketNumber,
+        title: ticket.title,
+        organizationId: ticket.organizationId,
+        commentAuthorUserId: session.id,
+        commentAuthorName: session.fullName || session.email || 'User',
+        reporterUserId: ticket.reportedByUserId,
+        assignedEngineerUserId: ticket.assignedEngineerUserId,
+        commentPreview: validated.data.body,
+      }).catch((err) => console.error('[Ticket] Comment notification failed:', err));
     }
 
     return { success: true, data: comment };

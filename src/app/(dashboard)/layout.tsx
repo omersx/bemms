@@ -5,7 +5,8 @@ import { MobileNav } from '@/components/layout/mobile-nav';
 import { Header } from '@/components/layout/header';
 import { NavCountsProvider } from '@/components/providers/nav-counts-provider';
 import { CopilotShell } from '@/components/ai/CopilotShell';
-import { isCopilotEnabled } from '@/lib/actions/ai-knowledge';
+import { hasConfiguredCopilotProvider, isCopilotEnabled } from '@/lib/actions/ai-knowledge';
+import { hasPermission } from '@/lib/auth/rbac';
 
 export default async function DashboardLayout({
   children,
@@ -18,18 +19,23 @@ export default async function DashboardLayout({
   }
 
   const sessionUser = session.user as
-    | { name?: string; fullName?: string; email?: string; roles?: string[]; organizationId?: string | null }
+    | { id?: string; name?: string; fullName?: string; email?: string; roles?: string[]; organizationId?: string | null }
     | undefined;
 
   const copilotEnabled = await isCopilotEnabled(sessionUser?.organizationId ?? undefined);
-
   const roles = sessionUser?.roles || [];
+  const canViewReports = sessionUser?.id
+    ? await hasPermission(sessionUser.id, roles, 'REPORTS', 'VIEW')
+    : false;
+  const modelConfigured = copilotEnabled ? await hasConfiguredCopilotProvider() : false;
+  const canConfigureCopilot = roles.includes('SYS_ADMIN') || roles.includes('ORG_ADMIN');
 
   const user = {
     name: sessionUser?.fullName || sessionUser?.name || 'Administrator',
     role: roles[0] ? roles[0].replace(/_/g, ' ') : 'Admin',
     email: sessionUser?.email || 'admin@hospital.org',
     roles,
+    canViewReports,
   };
 
   return (
@@ -38,7 +44,11 @@ export default async function DashboardLayout({
         <Sidebar user={user} />
         <div className="flex-1 flex flex-col min-w-0 md:ms-64 transition-all duration-300">
           <Header user={user} />
-          <CopilotShell enabled={copilotEnabled}>
+          <CopilotShell
+            enabled={copilotEnabled}
+            modelConfigured={modelConfigured}
+            canConfigure={canConfigureCopilot}
+          >
             <main className="flex-1 w-full max-w-full overflow-x-hidden p-3 sm:p-4 md:p-6 pb-24 md:pb-6">{children}</main>
           </CopilotShell>
         </div>

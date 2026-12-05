@@ -8,9 +8,10 @@ import {
   devices,
   users
 } from '@/lib/db/schema';
-import { requireAuth, requireScope } from '@/lib/auth/rbac';
+import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
 import { createAuditLog } from '@/lib/audit';
-import { eq, and, desc, ilike, or, count, getTableColumns, sql, lte, asc } from 'drizzle-orm';
+import { eq, and, desc, asc } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
 import {
   createMaintenancePlanSchema,
   updateMaintenancePlanSchema,
@@ -19,8 +20,53 @@ import {
 import { createMaintenanceTask } from './maintenance-tasks';
 import { z } from 'zod';
 
-export async function createMaintenancePlan(input: z.infer<typeof createMaintenancePlanSchema>) {
+function computeOccurrenceDueState(dueDate: Date): 'scheduled' | 'due_soon' | 'due_today' | 'overdue' {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfDue = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate());
+  const diffDays = Math.round((startOfDue.getTime() - startOfToday.getTime()) / (24 * 60 * 60 * 1000));
+
+  if (diffDays < 0) return 'overdue';
+  if (diffDays === 0) return 'due_today';
+  if (diffDays <= 7) return 'due_soon';
+  return 'scheduled';
+}
+
+export async function listMaintenancePlans() {
   const user = await requireAuth();
+  try {
+    const isSysAdmin = user.roles.includes('SYS_ADMIN');
+    const whereClause =
+      !isSysAdmin && user.organizationId
+        ? eq(maintenancePlans.organizationId, user.organizationId)
+        : undefined;
+
+    const plans = await db.query.maintenancePlans.findMany({
+      where: whereClause,
+      with: {
+        device: {
+          with: {
+            department: true,
+            hospital: true,
+          },
+        },
+        assignedEngineer: true,
+        occurrences: {
+          orderBy: [desc(maintenanceScheduleOccurrences.currentDueDate)],
+          limit: 3,
+        },
+      },
+      orderBy: [asc(maintenancePlans.nextDueDate)],
+    });
+
+    return { success: true, data: plans };
+  } catch (error: any) {
+    return { success: false, error: error.message, data: [] };
+  }
+}
+
+export async function createMaintenancePlan(input: z.infer<typeof createMaintenancePlanSchema>) {
+  const user = await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG');
 
   try {
     const data = createMaintenancePlanSchema.parse(input);
@@ -34,20 +80,30 @@ export async function createMaintenancePlan(input: z.infer<typeof createMaintena
 
     // Calculate initial next due date
     const nextDueDate = new Date(baselineDate);
-    
+    const device = await db.query.devices.findFirst({
+      where: eq(devices.id, data.deviceId),
+    });
+    if (!device) {
+      return { success: false, error: 'Selected device not found' };
+    }
+
+    const planTitle =
+      data.title?.trim() ||
+      `${data.planTypeCode.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} — ${device.name}`;
+
     // Create the plan
     const [newPlan] = await db.insert(maintenancePlans).values({
       organizationId: data.organizationId,
       hospitalId: data.hospitalId,
-      departmentId: data.departmentId,
+      departmentId: data.departmentId || device.departmentId,
       deviceId: data.deviceId,
       planTypeCode: data.planTypeCode,
-      title: data.title,
+      title: planTitle,
       calculationMethod: data.calculationMethod,
       frequencyInterval: data.frequencyInterval,
       frequencyUnit: data.frequencyUnit,
       startBaselineDate: baselineDate,
-      nextDueDate: nextDueDate, // Initial nextDueDate is the baseline date for the first run
+      nextDueDate: nextDueDate,
       leadTimeDays: data.leadTimeDays,
       assignedEngineerUserId: data.assignedEngineerUserId,
       checklistTemplateVersionId: data.checklistTemplateVersionId,
@@ -55,6 +111,56 @@ export async function createMaintenancePlan(input: z.infer<typeof createMaintena
       createdByUserId: user.id,
       updatedByUserId: user.id,
     }).returning();
+
+    // Update device nextPmDueDate
+    const nextPmDateStr = nextDueDate.toISOString().split('T')[0];
+    if (!device.nextPmDueDate || nextPmDateStr < device.nextPmDueDate) {
+      await db
+        .update(devices)
+        .set({ nextPmDueDate: nextPmDateStr, updatedAt: new Date() })
+        .where(eq(devices.id, device.id));
+    }
+
+    // Create initial schedule occurrence and auto-generate task if within lead time
+    const dueState = computeOccurrenceDueState(nextDueDate);
+    const [occurrence] = await db
+      .insert(maintenanceScheduleOccurrences)
+      .values({
+        maintenancePlanId: newPlan.id,
+        deviceId: newPlan.deviceId,
+        originalDueDate: nextDueDate,
+        currentDueDate: nextDueDate,
+        dueState,
+      })
+      .returning();
+
+    const leadTimeMs = (data.leadTimeDays || 30) * 24 * 60 * 60 * 1000;
+    if (Date.now() >= nextDueDate.getTime() - leadTimeMs) {
+      const taskResult = await createMaintenanceTask({
+        organizationId: newPlan.organizationId,
+        hospitalId: newPlan.hospitalId,
+        departmentId: newPlan.departmentId || undefined,
+        deviceId: newPlan.deviceId,
+        maintenanceScheduleOccurrenceId: occurrence.id,
+        maintenanceType: newPlan.planTypeCode || 'preventive_maintenance',
+        title: planTitle,
+        assignedEngineerUserId: newPlan.assignedEngineerUserId || undefined,
+        dueDate: nextDueDate.toISOString(),
+        checklistTemplateVersionId: newPlan.checklistTemplateVersionId || undefined,
+        description: newPlan.instructions || undefined,
+        priorityCode: dueState === 'overdue' ? 'p2_high' : 'p3_normal',
+      });
+
+      if (taskResult.success && taskResult.data) {
+        await db
+          .update(maintenanceScheduleOccurrences)
+          .set({
+            generatedTaskId: taskResult.data.id,
+            generatedAt: new Date(),
+          })
+          .where(eq(maintenanceScheduleOccurrences.id, occurrence.id));
+      }
+    }
 
     await createAuditLog({
       actionType: 'CREATE',
@@ -64,8 +170,13 @@ export async function createMaintenancePlan(input: z.infer<typeof createMaintena
       hospitalId: newPlan.hospitalId,
       departmentId: newPlan.departmentId,
       userId: user.id,
-      details: { title: data.title, calculationMethod: data.calculationMethod }
+      details: { title: planTitle, calculationMethod: data.calculationMethod }
     });
+
+    revalidatePath('/maintenance/plans');
+    revalidatePath('/maintenance/tasks');
+    revalidatePath('/maintenance');
+    revalidatePath('/dashboard');
 
     return { success: true, data: newPlan };
   } catch (error: any) {
