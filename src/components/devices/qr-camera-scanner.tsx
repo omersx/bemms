@@ -19,6 +19,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import {
   computeResponsiveQrBox,
+  createSingleScanGuard,
   getQrScanNavigationTarget,
   parseQrCameraError,
 } from "@/lib/utils/qr-scanner"
@@ -36,6 +37,7 @@ export function QrCameraScanner() {
   const isArabic = locale === "ar"
   const [isScanning, setIsScanning] = React.useState(false)
   const [isStarting, setIsStarting] = React.useState(false)
+  const [isNavigating, setIsNavigating] = React.useState(false)
   const [isProcessingFile, setIsProcessingFile] = React.useState(false)
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null)
   const [cameras, setCameras] = React.useState<CameraDevice[]>([])
@@ -45,25 +47,66 @@ export function QrCameraScanner() {
 
   const scannerInstanceRef = React.useRef<any>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
+  const scanGuardRef = React.useRef(createSingleScanGuard())
+  const handleScanSuccessRef = React.useRef<(decodedText: string) => void>(() => {})
 
-  // Handle successful QR detection
+  // Unconditionally stop, clear, and reset inline styles left by Html5Qrcode
+  const stopAndClearScanner = React.useCallback(async () => {
+    const scanner = scannerInstanceRef.current
+    scannerInstanceRef.current = null
+
+    if (scanner) {
+      try {
+        if (scanner.isScanning) {
+          await scanner.stop()
+        }
+      } catch {
+        // ignore stop errors when camera is already closing
+      }
+      try {
+        await scanner.clear()
+      } catch {
+        // ignore clear errors
+      }
+    }
+
+    if (typeof document !== "undefined") {
+      const readerEl = document.getElementById("bemms-qr-reader")
+      if (readerEl) {
+        readerEl.removeAttribute("style")
+        readerEl.innerHTML = ""
+      }
+    }
+  }, [])
+
+  // Handle successful QR detection (single-shot lock avoids multi-frame triggers)
   const handleScanSuccess = React.useCallback(
     (decodedText: string) => {
-      // Stop scanner immediately upon detection
-      if (scannerInstanceRef.current && isScanning) {
-        scannerInstanceRef.current.stop().catch(() => {})
+      if (!scanGuardRef.current.tryAcquire(decodedText)) {
+        return
       }
-      setIsScanning(false)
-      setIsTorchOn(false)
 
-      // Audio feedback
+      // Immediately release camera hardware regardless of React state closure
+      void stopAndClearScanner()
+      setIsScanning(false)
+      setIsStarting(false)
+      setIsTorchOn(false)
+      setIsNavigating(true)
+
+      // Single audio + toast feedback
       playQrBeep()
-      toast.success(isArabic ? "تم اكتشاف رمز QR بنجاح!" : "QR Code detected!")
+      toast.success(isArabic ? "تم اكتشاف رمز QR بنجاح!" : "QR Code detected!", {
+        id: "bemms-qr-detected",
+      })
 
       router.push(getQrScanNavigationTarget(decodedText))
     },
-    [router, isScanning, isArabic]
+    [router, isArabic, stopAndClearScanner]
   )
+
+  React.useEffect(() => {
+    handleScanSuccessRef.current = handleScanSuccess
+  }, [handleScanSuccess])
 
   // Request camera permission synchronously inside the user gesture before starting Html5Qrcode
   const requestCameraPermission = async (): Promise<void> => {
@@ -97,7 +140,9 @@ export function QrCameraScanner() {
   // Start camera scanning with direct Html5Qrcode API
   const startCamera = async (cameraConfig?: any) => {
     setErrorMsg(null)
+    setIsNavigating(false)
     setIsStarting(true)
+    scanGuardRef.current.reset()
     unlockAudio()
 
     try {
@@ -109,16 +154,7 @@ export function QrCameraScanner() {
       const { Html5Qrcode } = await import("html5-qrcode")
 
       // Clean up any lingering instance
-      if (scannerInstanceRef.current) {
-        try {
-          if (scannerInstanceRef.current.isScanning) {
-            await scannerInstanceRef.current.stop()
-          }
-          await scannerInstanceRef.current.clear()
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+      await stopAndClearScanner()
 
       const html5QrCode = new Html5Qrcode("bemms-qr-reader")
       scannerInstanceRef.current = html5QrCode
@@ -150,7 +186,7 @@ export function QrCameraScanner() {
         await html5QrCode.start(
           primaryConfig,
           scanConfig,
-          (decodedText) => handleScanSuccess(decodedText),
+          (decodedText) => handleScanSuccessRef.current(decodedText),
           () => {
             // Frame-by-frame parse failures are expected until QR is aligned
           }
@@ -172,12 +208,15 @@ export function QrCameraScanner() {
         await html5QrCode.start(
           fallbackConfig,
           scanConfig,
-          (decodedText) => handleScanSuccess(decodedText),
+          (decodedText) => handleScanSuccessRef.current(decodedText),
           () => {}
         )
       }
 
-      setIsScanning(true)
+      // Only transition to active scanning if a scan hasn't already completed synchronously
+      if (!scanGuardRef.current.isLocked()) {
+        setIsScanning(true)
+      }
       setIsStarting(false)
 
       // Check for torch capability
@@ -197,19 +236,11 @@ export function QrCameraScanner() {
 
   // Stop camera and release hardware
   const stopCamera = async () => {
-    if (scannerInstanceRef.current) {
-      try {
-        if (scannerInstanceRef.current.isScanning) {
-          await scannerInstanceRef.current.stop()
-        }
-        await scannerInstanceRef.current.clear()
-      } catch (err) {
-        console.error("Error stopping camera:", err)
-      }
-      scannerInstanceRef.current = null
-    }
+    scanGuardRef.current.reset()
+    await stopAndClearScanner()
     setIsScanning(false)
     setIsStarting(false)
+    setIsNavigating(false)
     setIsTorchOn(false)
   }
 
@@ -247,7 +278,9 @@ export function QrCameraScanner() {
     if (!file) return
 
     setIsProcessingFile(true)
+    setIsNavigating(false)
     setErrorMsg(null)
+    scanGuardRef.current.reset()
     unlockAudio()
 
     try {
@@ -258,7 +291,7 @@ export function QrCameraScanner() {
       const decodedText = await fileScanner.scanFile(file, false)
       await fileScanner.clear()
 
-      handleScanSuccess(decodedText)
+      handleScanSuccessRef.current(decodedText)
     } catch (err: any) {
       console.error("File scan error:", err)
       toast.error("No QR code detected in this photo. Please try a clearer image.")
@@ -270,21 +303,19 @@ export function QrCameraScanner() {
     }
   }
 
-  // Cleanup on unmount
+  // Cleanup on unmount + reset scan state if restored from browser cache
   React.useEffect(() => {
-    return () => {
-      if (scannerInstanceRef.current) {
-        try {
-          if (scannerInstanceRef.current.isScanning) {
-            scannerInstanceRef.current.stop().catch(() => {})
-          }
-          scannerInstanceRef.current.clear().catch(() => {})
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+    const handlePageShow = () => {
+      scanGuardRef.current.reset()
+      setIsNavigating(false)
     }
-  }, [])
+    window.addEventListener("pageshow", handlePageShow)
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow)
+      void stopAndClearScanner()
+    }
+  }, [stopAndClearScanner])
 
   return (
     <div className="space-y-4">
@@ -307,15 +338,19 @@ export function QrCameraScanner() {
           isScanning ? "aspect-square" : "min-h-[340px]"
         )}
       >
-        {/* Keep reader element mounted so Html5Qrcode always finds non-zero bounds */}
+        {/* Outer absolute wrapper prevents Html5Qrcode's inline position:relative from pushing card content down */}
         <div
-          id="bemms-qr-reader"
           className={
             isScanning
-              ? "w-full h-full relative [&_video]:!w-full [&_video]:!h-full [&_video]:!object-cover"
+              ? "w-full h-full relative"
               : "absolute inset-0 w-full h-full opacity-0 pointer-events-none"
           }
-        />
+        >
+          <div
+            id="bemms-qr-reader"
+            className="w-full h-full [&_video]:!w-full [&_video]:!h-full [&_video]:!object-cover"
+          />
+        </div>
 
         {isScanning ? (
           <>
@@ -348,6 +383,29 @@ export function QrCameraScanner() {
               </p>
             </div>
           </>
+        ) : isNavigating ? (
+          <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
+            <div className="h-14 w-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shadow-inner shrink-0">
+              <Loader2 className="w-7 h-7 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-semibold text-base text-foreground">
+                {isArabic ? "تم مسح الرمز بنجاح!" : "QR Code Scanned"}
+              </p>
+              <p className="text-xs text-muted-foreground max-w-xs leading-relaxed">
+                {isArabic ? "جاري فتح ملف الجهاز..." : "Opening device service profile..."}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={stopCamera}
+              className="mt-1 text-xs"
+            >
+              {isArabic ? "إلغاء / مسح رمز آخر" : "Scan Another"}
+            </Button>
+          </div>
         ) : (
           <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
             <div className="h-14 w-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-inner shrink-0">
@@ -386,7 +444,30 @@ export function QrCameraScanner() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     {isArabic ? "جاري تشغيل الكاميرا..." : "Starting Camera..."}
                   </>
-                ) : (
+                ) : isNavigating ? (
+          <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
+            <div className="h-14 w-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shadow-inner shrink-0">
+              <Loader2 className="w-7 h-7 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-semibold text-base text-foreground">
+                {isArabic ? "تم مسح الرمز بنجاح!" : "QR Code Scanned"}
+              </p>
+              <p className="text-xs text-muted-foreground max-w-xs leading-relaxed">
+                {isArabic ? "جاري فتح ملف الجهاز..." : "Opening device service profile..."}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={stopCamera}
+              className="mt-1 text-xs"
+            >
+              {isArabic ? "إلغاء / مسح رمز آخر" : "Scan Another"}
+            </Button>
+          </div>
+        ) : (
                   <>
                     <Camera className="w-4 h-4" />
                     {isArabic ? "تشغيل الكاميرا" : "Enable Camera"}
@@ -418,7 +499,30 @@ export function QrCameraScanner() {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     {isArabic ? "جاري فحص الصورة..." : "Scanning Image..."}
                   </>
-                ) : (
+                ) : isNavigating ? (
+          <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
+            <div className="h-14 w-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shadow-inner shrink-0">
+              <Loader2 className="w-7 h-7 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-semibold text-base text-foreground">
+                {isArabic ? "تم مسح الرمز بنجاح!" : "QR Code Scanned"}
+              </p>
+              <p className="text-xs text-muted-foreground max-w-xs leading-relaxed">
+                {isArabic ? "جاري فتح ملف الجهاز..." : "Opening device service profile..."}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={stopCamera}
+              className="mt-1 text-xs"
+            >
+              {isArabic ? "إلغاء / مسح رمز آخر" : "Scan Another"}
+            </Button>
+          </div>
+        ) : (
                   <>
                     <Upload className="w-4 h-4 text-primary" />
                     {isArabic ? "رفع صورة رمز QR" : "Upload QR Image"}
@@ -475,7 +579,30 @@ export function QrCameraScanner() {
           >
             {isProcessingFile ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
+            ) : isNavigating ? (
+          <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center gap-3 w-full">
+            <div className="h-14 w-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shadow-inner shrink-0">
+              <Loader2 className="w-7 h-7 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-semibold text-base text-foreground">
+                {isArabic ? "تم مسح الرمز بنجاح!" : "QR Code Scanned"}
+              </p>
+              <p className="text-xs text-muted-foreground max-w-xs leading-relaxed">
+                {isArabic ? "جاري فتح ملف الجهاز..." : "Opening device service profile..."}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={stopCamera}
+              className="mt-1 text-xs"
+            >
+              {isArabic ? "إلغاء / مسح رمز آخر" : "Scan Another"}
+            </Button>
+          </div>
+        ) : (
               <FileImage className="w-3.5 h-3.5" />
             )}
             {isArabic ? "رفع صورة" : "Upload Image"}

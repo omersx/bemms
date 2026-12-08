@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeResponsiveQrBox,
+  createSingleScanGuard,
   getQrScanNavigationTarget,
   parseQrCameraError,
 } from "../qr-scanner";
@@ -49,5 +50,18 @@ describe("qr-scanner helpers", () => {
     expect(computeResponsiveQrBox(400, 400)).toEqual({ width: 240, height: 240 });
     expect(computeResponsiveQrBox(240, 260)).toEqual({ width: 168, height: 168 });
     expect(computeResponsiveQrBox(100, 120)).toEqual({ width: 80, height: 80 });
+  });
+
+  it("enforces single-scan locking across rapid duplicate frames until reset", () => {
+    const guard = createSingleScanGuard();
+    expect(guard.tryAcquire("   ")).toBe(false);
+    expect(guard.tryAcquire("https://bemms.app/scan/dv_123")).toBe(true);
+    expect(guard.isLocked()).toBe(true);
+    expect(guard.tryAcquire("https://bemms.app/scan/dv_123")).toBe(false);
+    expect(guard.tryAcquire("dv_456")).toBe(false);
+
+    guard.reset();
+    expect(guard.isLocked()).toBe(false);
+    expect(guard.tryAcquire("dv_456")).toBe(true);
   });
 });

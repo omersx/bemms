@@ -4,6 +4,33 @@ export interface QrBoxSize {
 }
 
 /**
+ * Ensures continuous camera frames only trigger scan-success side effects once
+ * until explicitly reset (e.g. when restarting the camera or uploading a file).
+ */
+export interface SingleScanGuard {
+  tryAcquire: (decodedText: string) => boolean;
+  reset: () => void;
+  isLocked: () => boolean;
+}
+
+export function createSingleScanGuard(): SingleScanGuard {
+  let locked = false;
+  return {
+    tryAcquire(decodedText: string): boolean {
+      if (locked || !decodedText.trim()) return false;
+      locked = true;
+      return true;
+    },
+    reset(): void {
+      locked = false;
+    },
+    isLocked(): boolean {
+      return locked;
+    },
+  };
+}
+
+/**
  * Extracts a normalized navigation target from scanned QR payload text.
  */
 export function getQrScanNavigationTarget(decodedText: string): string {

@@ -1,10 +1,11 @@
 import { db } from '@/lib/db';
 import { maintenanceTasks } from '@/lib/db/schema';
 import {
+  buildPmComplianceSelectColumns,
   buildPmComplianceSummary,
   type PmComplianceSummary,
 } from '@/lib/utils/pm-compliance';
-import { and, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, lte } from 'drizzle-orm';
 
 export interface PmComplianceQueryFilters {
   organizationId: string;
@@ -28,11 +29,12 @@ export async function queryPmComplianceStats(
 
   // Mutually exclusive buckets: any status counted as completed must also be excluded from overdue
   const results = await db
-    .select({
-      totalScheduled: sql<number>`count(*)::int`,
-      completed: sql<number>`coalesce(sum(case when ${maintenanceTasks.statusCode} in ('closed', 'work_complete', 'awaiting_review', 'awaiting_release') then 1 else 0 end), 0)::int`,
-      overdue: sql<number>`coalesce(sum(case when ${maintenanceTasks.statusCode} not in ('closed', 'cancelled', 'work_complete', 'awaiting_review', 'awaiting_release') and ${maintenanceTasks.dueDate} < now() then 1 else 0 end), 0)::int`,
-    })
+    .select(
+      buildPmComplianceSelectColumns(
+        maintenanceTasks.statusCode,
+        maintenanceTasks.dueDate
+      )
+    )
     .from(maintenanceTasks)
     .where(and(...conditions));
 

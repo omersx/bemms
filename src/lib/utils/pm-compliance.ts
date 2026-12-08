@@ -1,3 +1,5 @@
+import { sql, type AnyColumn } from 'drizzle-orm';
+
 export const PM_COMPLETED_STATUSES = [
   'closed',
   'work_complete',
@@ -16,6 +18,30 @@ export interface PmComplianceSummary {
   overdue: number;
   other: number;
   complianceRate: number | null;
+}
+
+/**
+ * Builds mutually exclusive SQL aggregations so finished work orders are never
+ * counted as both completed and overdue at the same time.
+ */
+export function buildPmComplianceSelectColumns(
+  statusCodeCol: AnyColumn,
+  dueDateCol: AnyColumn
+) {
+  const completedList = sql.join(
+    PM_COMPLETED_STATUSES.map((s) => sql`${sql.raw(`'${s}'`)}`),
+    sql`, `
+  );
+  const nonOverdueList = sql.join(
+    PM_NON_OVERDUE_STATUSES.map((s) => sql`${sql.raw(`'${s}'`)}`),
+    sql`, `
+  );
+
+  return {
+    totalScheduled: sql<number>`count(*)::int`,
+    completed: sql<number>`coalesce(sum(case when ${statusCodeCol} in (${completedList}) then 1 else 0 end), 0)::int`,
+    overdue: sql<number>`coalesce(sum(case when ${statusCodeCol} not in (${nonOverdueList}) and ${dueDateCol} < now() then 1 else 0 end), 0)::int`,
+  };
 }
 
 export function computePmComplianceRate(
