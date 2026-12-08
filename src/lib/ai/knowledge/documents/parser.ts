@@ -24,7 +24,8 @@ export function parseFrontmatter(content: string): {
   metadata: DocumentMetadata;
   body: string;
 } {
-  const match = content.match(FRONTMATTER_REGEX);
+  const normalizedContent = content.replace(/\r\n?/g, '\n');
+  const match = normalizedContent.match(FRONTMATTER_REGEX);
 
   if (!match) {
     return {
@@ -36,7 +37,7 @@ export function parseFrontmatter(content: string): {
         author: 'Unknown',
         lastUpdated: '',
       },
-      body: content,
+      body: normalizedContent,
     };
   }
 
@@ -91,14 +92,14 @@ function parseFrontmatterYaml(raw: string): DocumentMetadata {
 
 // ── Section splitting ─────────────────────────────────────────────────────────
 
-const HEADING_REGEX = /^(#{1,6})\s+(.+)$/;
+const HEADING_REGEX = /^(#{1,6})\s+(.+?)\s*$/;
 
 /**
  * Split markdown body into sections by headings.
  * Each section includes its heading, depth, content, and a hierarchical heading path.
  */
 export function splitIntoSections(body: string): DocumentSection[] {
-  const lines = body.split('\n');
+  const lines = body.replace(/\r\n?/g, '\n').split('\n');
   const sections: DocumentSection[] = [];
   const headingStack: Array<{ text: string; depth: number }> = [];
 

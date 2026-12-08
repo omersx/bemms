@@ -19,6 +19,8 @@ scratch/
 scratch/**
 test-report-issues/
 test-report-issues/**
+new-issues-report/
+new-issues-report/**
 backups/
 hospital_demo_devices.csv
 

@@ -16,6 +16,8 @@ scratch/
 scratch/**
 test-report-issues/
 test-report-issues/**
+new-issues-report/
+new-issues-report/**
 
 # Local environment secrets
 .env*

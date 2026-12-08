@@ -97,6 +97,37 @@ Sub content.`;
       expect(sections[3].depth).toBe(3);
     });
 
+    it('splits markdown headings accurately when lines use Windows CRLF endings', () => {
+      const crlfDoc = [
+        '---',
+        'title: "CRLF SOP"',
+        'category: sop',
+        '---',
+        '',
+        '# Main Procedure',
+        '',
+        'Intro step.',
+        '',
+        '## Step One',
+        '',
+        'Check power supply.',
+        '',
+        '### Subcheck',
+        '',
+        'Verify leakage current.',
+      ].join('\r\n');
+
+      const { metadata, body } = parseFrontmatter(crlfDoc);
+      const sections = splitIntoSections(body);
+
+      expect(metadata.title).toBe('CRLF SOP');
+      expect(sections).toHaveLength(3);
+      expect(sections[0].heading).toBe('Main Procedure');
+      expect(sections[1].heading).toBe('Step One');
+      expect(sections[2].heading).toBe('Subcheck');
+      expect(sections.some((s) => s.heading.includes('\r'))).toBe(false);
+    });
+
     it('builds heading path hierarchy', () => {
       const body = `# Parent
 

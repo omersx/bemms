@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { computePmComplianceRate } from '../pm-compliance';
+import {
+  buildPmComplianceSummary,
+  computePmComplianceRate,
+} from '../pm-compliance';
 
-describe('ISS-15: computePmComplianceRate', () => {
+describe('ISS-15 & ISS-23: computePmComplianceRate & buildPmComplianceSummary', () => {
   it('returns null when totalScheduled is 0 (displays — instead of misleading 100%)', () => {
     expect(computePmComplianceRate(0, 0)).toBeNull();
   });
@@ -11,5 +14,27 @@ describe('ISS-15: computePmComplianceRate', () => {
     expect(computePmComplianceRate(3, 2)).toBe(66.7);
     expect(computePmComplianceRate(5, 5)).toBe(100);
     expect(computePmComplianceRate(5, 0)).toBe(0);
+  });
+
+  it('keeps Completed, Overdue, and Other non-negative and summing to Total Scheduled', () => {
+    const scenario = buildPmComplianceSummary(2, 1, 1);
+    expect(scenario).toEqual({
+      totalScheduled: 2,
+      completed: 1,
+      overdue: 1,
+      other: 0,
+      complianceRate: 50,
+    });
+    expect(scenario.completed + scenario.overdue + scenario.other).toBe(
+      scenario.totalScheduled
+    );
+
+    // Defensive clamp if caller passes inconsistent overdue > total - completed
+    const clamped = buildPmComplianceSummary(2, 1, 2);
+    expect(clamped.overdue).toBe(1);
+    expect(clamped.other).toBe(0);
+    expect(clamped.completed + clamped.overdue + clamped.other).toBe(
+      clamped.totalScheduled
+    );
   });
 });

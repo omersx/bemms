@@ -153,7 +153,7 @@ export async function getTicketPerformanceReport(filters: z.infer<typeof ticketP
 export async function getMaintenanceComplianceReport(filters: z.infer<typeof maintenanceComplianceFiltersSchema>) {
   const user = await requireAuth();
   await requirePermission('REPORTS', 'VIEW');
-  if (!user.organizationId) return { totalScheduled: 0, completed: 0, overdue: 0, complianceRate: null };
+  if (!user.organizationId) return { totalScheduled: 0, completed: 0, overdue: 0, other: 0, complianceRate: null };
 
   return queryPmComplianceStats({
     organizationId: user.organizationId,

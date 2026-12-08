@@ -29,10 +29,15 @@ export default async function MaintenanceComplianceReportPage({ searchParams }: 
       ? `${data.complianceRate.toFixed(1)}%`
       : '—';
 
+  const totalScheduled = data?.totalScheduled || 0;
+  const completedCount = data?.completed || 0;
+  const overdueCount = data?.overdue || 0;
+  const otherCount = Math.max(0, totalScheduled - completedCount - overdueCount);
+
   const summaryItems = [
-    { label: 'Total Scheduled', value: data?.totalScheduled || 0, icon: Calendar },
-    { label: 'Completed', value: data?.completed || 0, icon: CheckCircle, color: 'text-green-600' },
-    { label: 'Overdue', value: data?.overdue || 0, icon: AlertTriangle, color: 'text-red-600' },
+    { label: 'Total Scheduled', value: totalScheduled, icon: Calendar },
+    { label: 'Completed', value: completedCount, icon: CheckCircle, color: 'text-green-600' },
+    { label: 'Overdue', value: overdueCount, icon: AlertTriangle, color: 'text-red-600' },
     { label: 'Compliance Rate', value: complianceDisplay, icon: Percent, color: 'text-primary' },
   ];
 
@@ -82,9 +87,10 @@ export default async function MaintenanceComplianceReportPage({ searchParams }: 
               <CardContent className="p-4 space-y-2">
                 <div className="font-semibold mb-2">Status Breakdown</div>
                 <div className="text-sm grid grid-cols-2 gap-2">
-                  <span className="text-green-600 font-medium">Completed: {data.completed}</span>
-                  <span className="text-red-600 font-medium">Overdue: {data.overdue}</span>
-                  <span className="font-medium text-foreground col-span-2">Total Scheduled: {data.totalScheduled}</span>
+                  <span className="text-green-600 font-medium">Completed: {completedCount}</span>
+                  <span className="text-red-600 font-medium">Overdue: {overdueCount}</span>
+                  <span className="text-muted-foreground font-medium">Other: {otherCount}</span>
+                  <span className="font-medium text-foreground">Total Scheduled: {totalScheduled}</span>
                 </div>
               </CardContent>
             </Card>
@@ -102,28 +108,28 @@ export default async function MaintenanceComplianceReportPage({ searchParams }: 
               <TableBody>
                 <TableRow>
                   <TableCell className="font-medium text-green-600">Completed</TableCell>
-                  <TableCell className="text-right">{data.completed}</TableCell>
+                  <TableCell className="text-right">{completedCount}</TableCell>
                   <TableCell className="text-right">
-                    {data.totalScheduled > 0 ? ((data.completed / data.totalScheduled) * 100).toFixed(1) : 0}%
+                    {totalScheduled > 0 ? ((completedCount / totalScheduled) * 100).toFixed(1) : 0}%
                   </TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell className="font-medium text-red-600">Overdue</TableCell>
-                  <TableCell className="text-right">{data.overdue}</TableCell>
+                  <TableCell className="text-right">{overdueCount}</TableCell>
                   <TableCell className="text-right">
-                    {data.totalScheduled > 0 ? ((data.overdue / data.totalScheduled) * 100).toFixed(1) : 0}%
+                    {totalScheduled > 0 ? ((overdueCount / totalScheduled) * 100).toFixed(1) : 0}%
                   </TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell className="font-medium">Other</TableCell>
-                  <TableCell className="text-right">{data.totalScheduled - data.completed - data.overdue}</TableCell>
+                  <TableCell className="text-right">{otherCount}</TableCell>
                   <TableCell className="text-right">
-                    {data.totalScheduled > 0 ? (((data.totalScheduled - data.completed - data.overdue) / data.totalScheduled) * 100).toFixed(1) : 0}%
+                    {totalScheduled > 0 ? ((otherCount / totalScheduled) * 100).toFixed(1) : 0}%
                   </TableCell>
                 </TableRow>
                 <TableRow className="bg-muted/50 font-medium">
                   <TableCell>Total Scheduled</TableCell>
-                  <TableCell className="text-right">{data.totalScheduled}</TableCell>
+                  <TableCell className="text-right">{totalScheduled}</TableCell>
                   <TableCell className="text-right">100%</TableCell>
                 </TableRow>
               </TableBody>
