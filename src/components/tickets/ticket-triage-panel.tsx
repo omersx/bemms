@@ -10,6 +10,7 @@ import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { CheckCircle, Stethoscope, AlertTriangle, Loader2, Sparkles } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 export function TicketTriagePanel({
   ticketId,
@@ -21,6 +22,7 @@ export function TicketTriagePanel({
   engineers: any[]
 }) {
   const router = useRouter()
+  const t = useTranslations("tickets.triagePanel")
   const formUid = useId()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -45,14 +47,10 @@ export function TicketTriagePanel({
     const result = await triageTicket(ticketId, data)
     if (result?.success) {
       const assigned = !!data.assignedEngineerUserId
-      toast.success(
-        assigned
-          ? "Triage complete — ticket is now In Progress"
-          : "Triage saved — assign an engineer to start work"
-      )
+      toast.success(assigned ? t("successAssigned") : t("successUnassigned"))
       router.refresh()
     } else {
-      const errMsg = (result as any)?.error || "Failed to triage ticket"
+      const errMsg = (result as any)?.error || t("error")
       setError(errMsg)
       toast.error(errMsg)
     }
@@ -69,10 +67,10 @@ export function TicketTriagePanel({
             </div>
             <div className="min-w-0">
               <CardTitle className="text-sm sm:text-base font-semibold text-indigo-950 dark:text-indigo-200 truncate">
-                Biomedical Triage
+                {t("title")}
               </CardTitle>
               <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 hidden sm:block">
-                Classify technical priority, maintenance scope, and assign engineer
+                {t("subtitle")}
               </p>
             </div>
           </div>
@@ -80,7 +78,7 @@ export function TicketTriagePanel({
             variant="outline"
             className="text-[10px] sm:text-xs text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700 bg-white/60 dark:bg-zinc-900/60 shrink-0"
           >
-            Needs Triage
+            {t("badge")}
           </Badge>
         </div>
       </CardHeader>
@@ -96,7 +94,7 @@ export function TicketTriagePanel({
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
             <div>
               <Label htmlFor={`${formUid}-priorityCode`} className="text-xs font-medium text-foreground">
-                Priority
+                {t("priorityLabel")}
               </Label>
               <select
                 id={`${formUid}-priorityCode`}
@@ -105,30 +103,30 @@ export function TicketTriagePanel({
                 onChange={(e) => setSelectedPriority(e.target.value)}
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
-                <option value="p1_critical">🔴 P1 Critical</option>
-                <option value="p2_high">🟠 P2 High</option>
-                <option value="p3_normal">🔵 P3 Normal</option>
-                <option value="p4_low">⚪ P4 Low</option>
+                <option value="p1_critical">{t("priorities.p1_critical")}</option>
+                <option value="p2_high">{t("priorities.p2_high")}</option>
+                <option value="p3_normal">{t("priorities.p3_normal")}</option>
+                <option value="p4_low">{t("priorities.p4_low")}</option>
               </select>
             </div>
 
             <div>
               <Label htmlFor={`${formUid}-selectedMaintenanceType`} className="text-xs font-medium text-foreground">
-                Maintenance Type
+                {t("maintenanceTypeLabel")}
               </Label>
               <select
                 id={`${formUid}-selectedMaintenanceType`}
                 name="selectedMaintenanceType"
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
-                <option value="">Select type...</option>
-                <option value="corrective_maintenance">Corrective Maint.</option>
-                <option value="preventive_maintenance">Preventive Maint.</option>
-                <option value="troubleshooting">Troubleshooting</option>
-                <option value="inspection">Inspection</option>
-                <option value="calibration">Calibration</option>
-                <option value="software_configuration">Software / Config</option>
-                <option value="other">Other</option>
+                <option value="">{t("selectType")}</option>
+                <option value="corrective_maintenance">{t("maintenanceTypes.corrective_maintenance")}</option>
+                <option value="preventive_maintenance">{t("maintenanceTypes.preventive_maintenance")}</option>
+                <option value="troubleshooting">{t("maintenanceTypes.troubleshooting")}</option>
+                <option value="inspection">{t("maintenanceTypes.inspection")}</option>
+                <option value="calibration">{t("maintenanceTypes.calibration")}</option>
+                <option value="software_configuration">{t("maintenanceTypes.software_configuration")}</option>
+                <option value="other">{t("maintenanceTypes.other")}</option>
               </select>
             </div>
           </div>
@@ -141,12 +139,12 @@ export function TicketTriagePanel({
                 className="text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5"
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                Priority Justification (Required)
+                {t("priorityJustificationLabel")}
               </Label>
               <Textarea
                 id={`${formUid}-priorityReason`}
                 name="priorityReason"
-                placeholder="Explain why priority is being changed from original report..."
+                placeholder={t("priorityJustificationPlaceholder")}
                 rows={2}
                 className="resize-none text-xs sm:text-sm bg-white dark:bg-zinc-900 border-amber-300 dark:border-amber-700"
                 required
@@ -158,34 +156,34 @@ export function TicketTriagePanel({
           <div className="grid grid-cols-2 gap-2 sm:gap-4">
             <div>
               <Label htmlFor={`${formUid}-selectedTechnicalCategory`} className="text-xs font-medium text-foreground">
-                Technical Category
+                {t("technicalCategoryLabel")}
               </Label>
               <select
                 id={`${formUid}-selectedTechnicalCategory`}
                 name="selectedTechnicalCategory"
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
-                <option value="">Select category...</option>
-                <option value="electrical_power">Electrical / Power</option>
-                <option value="display_user_interface">Display / UI</option>
-                <option value="alarm_safety">Alarm / Safety</option>
-                <option value="mechanical">Mechanical</option>
-                <option value="software_configuration">Software</option>
-                <option value="no_fault_found">No Fault Found</option>
-                <option value="other">Other</option>
+                <option value="">{t("selectCategory")}</option>
+                <option value="electrical_power">{t("technicalCategories.electrical_power")}</option>
+                <option value="display_user_interface">{t("technicalCategories.display_user_interface")}</option>
+                <option value="alarm_safety">{t("technicalCategories.alarm_safety")}</option>
+                <option value="mechanical">{t("technicalCategories.mechanical")}</option>
+                <option value="software_configuration">{t("technicalCategories.software_configuration")}</option>
+                <option value="no_fault_found">{t("technicalCategories.no_fault_found")}</option>
+                <option value="other">{t("technicalCategories.other")}</option>
               </select>
             </div>
 
             <div>
               <Label htmlFor={`${formUid}-assignedEngineerUserId`} className="text-xs font-medium text-foreground">
-                Assign To
+                {t("assignToLabel")}
               </Label>
               <select
                 id={`${formUid}-assignedEngineerUserId`}
                 name="assignedEngineerUserId"
                 className="w-full rounded-lg border border-input bg-card px-2 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm mt-1 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium text-foreground h-9"
               >
-                <option value="">Leave unassigned</option>
+                <option value="">{t("leaveUnassigned")}</option>
                 {engineers.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.fullName}
@@ -198,12 +196,13 @@ export function TicketTriagePanel({
           {/* Internal Triage Note: Compact 1-row textarea on mobile */}
           <div>
             <Label htmlFor={`${formUid}-internalTriageNote`} className="text-xs font-medium text-foreground">
-              Internal Triage Note <span className="text-[11px] text-muted-foreground font-normal">(visible only to biomedical)</span>
+              {t("internalNoteLabel")}{" "}
+              <span className="text-[11px] text-muted-foreground font-normal">{t("internalNoteHint")}</span>
             </Label>
             <Textarea
               id={`${formUid}-internalTriageNote`}
               name="internalTriageNote"
-              placeholder="e.g. Initial triage check: power cord tested, suspect PCB failure..."
+              placeholder={t("internalNotePlaceholder")}
               rows={1}
               className="mt-1 text-xs sm:text-sm resize-none min-h-[38px] sm:min-h-[48px]"
             />
@@ -219,12 +218,12 @@ export function TicketTriagePanel({
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving Triage...</span>
+                  <span>{t("saving")}</span>
                 </>
               ) : (
                 <>
                   <CheckCircle className="w-4 h-4" />
-                  <span>Complete Triage &amp; Save</span>
+                  <span>{t("submit")}</span>
                 </>
               )}
             </Button>

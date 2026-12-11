@@ -22,6 +22,7 @@ import {
   ExternalLink,
   ShieldCheck,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 interface ReporterInfo {
   id?: string;
@@ -46,14 +47,15 @@ export function TicketReporterProfile({
   reporter,
   isBiomedOrAdmin = false,
 }: TicketReporterProfileProps) {
+  const t = useTranslations('tickets.reporterProfile');
   const [open, setOpen] = useState(false);
 
-  const name = reporter.fullName || reporter.requesterContactName || 'Unknown Reporter';
-  const jobTitle = reporter.jobTitle || 'Department Clinical Staff';
+  const name = reporter.fullName || reporter.requesterContactName || t('unknown');
+  const jobTitle = reporter.jobTitle || t('defaultJobTitle');
   const phone = reporter.requesterContactPhone || reporter.phone;
   const extension = reporter.employeeIdentifier;
-  const department = reporter.departmentName || 'Hospital Department';
-  const hospital = reporter.hospitalName || 'Hospital';
+  const department = reporter.departmentName || t('defaultDepartment');
+  const hospital = reporter.hospitalName || t('defaultHospital');
 
   const initials = name
     .split(' ')
@@ -90,15 +92,15 @@ export function TicketReporterProfile({
             <div className="flex items-center justify-between p-1 rounded-md hover:bg-muted/50 transition">
               <div className="flex items-center gap-2 min-w-0">
                 <Phone className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                <span className="text-[11px] text-muted-foreground shrink-0">Phone:</span>
+                <span className="text-[11px] text-muted-foreground shrink-0">{t('phoneLabel')}</span>
                 <span className="truncate font-medium text-foreground">{phone}</span>
               </div>
               {phone.match(/\d/) && (
                 <a
                   href={`tel:${phone}`}
-                  className="text-xs text-primary font-semibold hover:underline px-1.5 py-0.5 rounded bg-primary/10 shrink-0 ml-1"
+                  className="text-xs text-primary font-semibold hover:underline px-1.5 py-0.5 rounded bg-primary/10 shrink-0 ms-1"
                 >
-                  Call
+                  {t('call')}
                 </a>
               )}
             </div>
@@ -107,7 +109,7 @@ export function TicketReporterProfile({
           {extension && extension !== phone && (
             <div className="flex items-center gap-2 p-1 text-muted-foreground">
               <IdCard className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[11px] shrink-0">Staff ID:</span>
+              <span className="text-[11px] shrink-0">{t('staffIdLabel')}</span>
               <span className="truncate font-medium text-foreground">{extension}</span>
             </div>
           )}
@@ -132,7 +134,7 @@ export function TicketReporterProfile({
               className="w-full text-xs h-8 gap-1.5 bg-card mt-1"
             >
               <User className="w-3.5 h-3.5" />
-              View Full Reporter Info
+              {t('viewFullInfo')}
             </Button>
           </DialogTrigger>
 
@@ -140,7 +142,7 @@ export function TicketReporterProfile({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base">
                 <User className="w-4 h-4 text-primary" />
-                Department Reporter Information
+                {t('modalTitle')}
               </DialogTitle>
             </DialogHeader>
 
@@ -165,21 +167,21 @@ export function TicketReporterProfile({
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-xl border bg-card space-y-1">
                   <span className="text-[10px] text-muted-foreground font-semibold uppercase">
-                    Department
+                    {t('departmentLabel')}
                   </span>
                   <p className="font-semibold text-foreground">{department}</p>
                 </div>
 
                 <div className="p-3 rounded-xl border bg-card space-y-1">
                   <span className="text-[10px] text-muted-foreground font-semibold uppercase">
-                    Hospital
+                    {t('hospitalLabel')}
                   </span>
                   <p className="font-semibold text-foreground">{hospital}</p>
                 </div>
 
                 <div className="p-3 rounded-xl border bg-card space-y-1">
                   <span className="text-[10px] text-muted-foreground font-semibold uppercase">
-                    Contact Phone
+                    {t('contactPhoneLabel')}
                   </span>
                   <p className="font-medium text-foreground">
                     {phone ? (
@@ -187,23 +189,23 @@ export function TicketReporterProfile({
                         {phone}
                       </a>
                     ) : (
-                      'Not provided'
+                      t('notProvided')
                     )}
                   </p>
                 </div>
 
                 <div className="p-3 rounded-xl border bg-card space-y-1">
                   <span className="text-[10px] text-muted-foreground font-semibold uppercase">
-                    Hospital Extension / Ward
+                    {t('extensionLabel')}
                   </span>
-                  <p className="font-medium text-foreground">{extension || 'Not provided'}</p>
+                  <p className="font-medium text-foreground">{extension || t('notProvided')}</p>
                 </div>
               </div>
 
               {reporter.email && (
                 <div className="p-3 rounded-xl border bg-card text-xs space-y-1">
                   <span className="text-[10px] text-muted-foreground font-semibold uppercase">
-                    Official Email
+                    {t('officialEmailLabel')}
                   </span>
                   <p className="font-medium text-foreground">
                     <a href={`mailto:${reporter.email}`} className="text-primary hover:underline">
@@ -216,7 +218,7 @@ export function TicketReporterProfile({
               {reporter.reportedLocationCorrection && (
                 <div className="p-3 rounded-xl border bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800 text-xs space-y-1">
                   <span className="text-[10px] text-amber-800 dark:text-amber-300 font-semibold uppercase flex items-center gap-1">
-                    <MapPin className="w-3 h-3" /> Reported Room / Bed Location
+                    <MapPin className="w-3 h-3" /> {t('reportedLocationLabel')}
                   </span>
                   <p className="font-medium text-amber-950 dark:text-amber-100">
                     {reporter.reportedLocationCorrection}
@@ -230,7 +232,7 @@ export function TicketReporterProfile({
                   <Button asChild className="w-full gap-2">
                     <a href={`tel:${phone}`}>
                       <Phone className="w-4 h-4" />
-                      Call Reporter Now ({phone})
+                      {t('callNow', { phone })}
                     </a>
                   </Button>
                 </div>

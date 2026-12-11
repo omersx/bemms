@@ -46,6 +46,7 @@ import {
   AlertTriangle,
   MessageCircleQuestion,
 } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 interface TicketActionButtonsProps {
   ticketId: string
@@ -115,6 +116,7 @@ export function TicketActionButtons({
 
 function AcceptButton({ ticketId }: { ticketId: string }) {
   const router = useRouter()
+  const t = useTranslations("tickets.workflow.accept")
   const [loading, setLoading] = useState(false)
 
   const handleAccept = async () => {
@@ -122,10 +124,10 @@ function AcceptButton({ ticketId }: { ticketId: string }) {
     const result = await acceptTicket(ticketId)
 
     if (result?.success) {
-      toast.success("Ticket accepted and moved to In Progress")
+      toast.success(t("success"))
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to accept ticket")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -138,7 +140,7 @@ function AcceptButton({ ticketId }: { ticketId: string }) {
       className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-xs"
     >
       <CheckCircle className="w-4 h-4" />
-      <span>{loading ? "Accepting..." : "Accept Ticket"}</span>
+      <span>{loading ? t("loading") : t("button")}</span>
     </Button>
   )
 }
@@ -147,6 +149,8 @@ function AcceptButton({ ticketId }: { ticketId: string }) {
 
 function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string; hasDevice: boolean; ticketNumber?: string }) {
   const router = useRouter()
+  const tWorkflow = useTranslations("tickets.workflow")
+  const t = useTranslations("tickets.workflow.resolve")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [summary, setSummary] = useState("")
@@ -159,14 +163,18 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
   const [password, setPassword] = useState("")
   const [comments, setComments] = useState("")
 
+  const ticketLabel = ticketNumber
+    ? tWorkflow("ticketPrefix", { number: ticketNumber })
+    : tWorkflow("serviceTicketFallback")
+
   const handleResolve = async () => {
     if (summary.trim().length < 10) {
-      toast.error("Resolution summary must be at least 10 characters")
+      toast.error(t("summaryError"))
       return
     }
 
     if (!password) {
-      toast.error("Password is required for electronic signature authentication")
+      toast.error(t("passwordError"))
       return
     }
 
@@ -186,7 +194,7 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
     })
 
     if (result?.success) {
-      toast.success("Ticket resolved & signed with cryptographic SHA-256 hash")
+      toast.success(t("success"))
       setOpen(false)
       setSummary("")
       setLimitationsNote("")
@@ -198,7 +206,7 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
       setComments("")
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to resolve ticket")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -208,34 +216,34 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5 border-emerald-600/40 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30">
           <CheckCircle className="w-4 h-4 text-emerald-600" />
-          Resolve &amp; Sign
+          {t("button")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-emerald-600" />
-            <DialogTitle>Resolve Ticket with Electronic Signature</DialogTitle>
+            <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+            <DialogTitle>{t("title")}</DialogTitle>
           </div>
           <DialogDescription>
-            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Document the fix and cryptographically sign off.
+            {t("description", { ticketLabel })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Resolution Description */}
           <div>
-            <Label htmlFor="resolutionSummary">Resolution Summary *</Label>
+            <Label htmlFor="resolutionSummary">{t("summaryLabel")}</Label>
             <Textarea
               id="resolutionSummary"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Describe the fix: what was found, what was done, and the test result..."
+              placeholder={t("summaryPlaceholder")}
               rows={3}
               className="mt-1.5"
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Minimum 10 characters. This will be visible to the reporter and in compliance reports.
+              {t("summaryHelp")}
             </p>
           </div>
 
@@ -243,18 +251,18 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
           {hasDevice && (
             <div className="space-y-3">
               <div>
-                <Label htmlFor="finalDeviceStatus">Device Status After Fix</Label>
+                <Label htmlFor="finalDeviceStatus">{t("deviceStatusLabel")}</Label>
                 <Select value={deviceStatus} onValueChange={setDeviceStatus}>
                   <SelectTrigger id="finalDeviceStatus" className="w-full mt-1.5 text-xs sm:text-sm">
-                    <SelectValue placeholder="Select final device status..." />
+                    <SelectValue placeholder={t("deviceStatusPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent className="max-w-[calc(100vw-3rem)]">
-                    <SelectItem value="operational">✅ Operational (Safe for Clinical Use)</SelectItem>
-                    <SelectItem value="operational_with_limitations">⚠️ Operational with Limitations</SelectItem>
-                    <SelectItem value="awaiting_release">⏳ Awaiting Release (QA Verification)</SelectItem>
-                    <SelectItem value="standby">💤 Standby (Reserve Equipment)</SelectItem>
-                    <SelectItem value="out_of_service">🚫 Out of Service (Unrepairable / Condemned)</SelectItem>
-                    <SelectItem value="decommissioned">🗑️ Decommissioned (Permanently Retired)</SelectItem>
+                    <SelectItem value="operational">{t("statuses.operational")}</SelectItem>
+                    <SelectItem value="operational_with_limitations">{t("statuses.operational_with_limitations")}</SelectItem>
+                    <SelectItem value="awaiting_release">{t("statuses.awaiting_release")}</SelectItem>
+                    <SelectItem value="standby">{t("statuses.standby")}</SelectItem>
+                    <SelectItem value="out_of_service">{t("statuses.out_of_service")}</SelectItem>
+                    <SelectItem value="decommissioned">{t("statuses.decommissioned")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -263,18 +271,18 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
               {deviceStatus === "operational_with_limitations" && (
                 <div className="rounded-md bg-amber-50/70 dark:bg-amber-950/40 p-3 border border-amber-200/80 dark:border-amber-800 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Operating Limitations Notice</span>
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>{t("limitationsTitle")}</span>
                   </div>
                   <Textarea
                     value={limitationsNote}
                     onChange={(e) => setLimitationsNote(e.target.value)}
-                    placeholder="Describe what functions or modes are limited and any clinical usage restrictions..."
+                    placeholder={t("limitationsPlaceholder")}
                     rows={2}
                     className="text-sm bg-white dark:bg-zinc-900"
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    This note will be displayed on the device profile and department dashboard so clinical staff know the equipment&apos;s constraints.
+                    {t("limitationsHelp")}
                   </p>
                 </div>
               )}
@@ -282,16 +290,16 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
               {/* Out of Service / Decommissioned Warning */}
               {(deviceStatus === "out_of_service" || deviceStatus === "decommissioned") && (
                 <div className="rounded bg-rose-50 dark:bg-rose-950/40 p-2.5 border border-rose-300 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200">
-                  <AlertTriangle className="w-3.5 h-3.5 inline mr-1 text-rose-600" />
-                  <strong>Notice:</strong>{" "}
+                  <AlertTriangle className="w-3.5 h-3.5 inline me-1 text-rose-600" />
+                  <strong>{t("noticeLabel")}</strong>{" "}
                   {deviceStatus === "decommissioned"
-                    ? "Selecting Decommissioned permanently retires this device. It will be removed from active inventory."
-                    : "Selecting Out of Service resolves this ticket by declaring the equipment unrepairable. The device will remain non-clinical."}
+                    ? t("decommissionedNotice")
+                    : t("outOfServiceNotice")}
                 </div>
               )}
 
               <p className="text-xs text-muted-foreground">
-                Tip: If the equipment is still under repair, close this dialog and use <strong>Update Status</strong> instead.
+                {t("tipPrefix")} <strong>{t("tipAction")}</strong> {t("tipSuffix")}
               </p>
             </div>
           )}
@@ -303,12 +311,12 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
               onClick={() => setShowCosts(!showCosts)}
               className="text-xs font-medium text-primary hover:underline flex items-center justify-between w-full"
             >
-              <span>{showCosts ? "Hide Repair Costs" : "+ Add Parts / Labor Cost (Optional)"}</span>
+              <span>{showCosts ? t("hideCosts") : t("showCosts")}</span>
             </button>
             {showCosts && (
               <div className="grid grid-cols-2 gap-2.5 mt-2.5">
                 <div>
-                  <Label htmlFor="resolvePartsCost" className="text-xs">Parts Cost (USD)</Label>
+                  <Label htmlFor="resolvePartsCost" className="text-xs">{t("partsCost")}</Label>
                   <Input
                     id="resolvePartsCost"
                     type="number"
@@ -321,7 +329,7 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
                   />
                 </div>
                 <div>
-                  <Label htmlFor="resolveLaborCost" className="text-xs">Labor Cost (USD)</Label>
+                  <Label htmlFor="resolveLaborCost" className="text-xs">{t("laborCost")}</Label>
                   <Input
                     id="resolveLaborCost"
                     type="number"
@@ -334,10 +342,10 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
                   />
                 </div>
                 <div className="col-span-2">
-                  <Label htmlFor="resolvePartName" className="text-xs">Part Replaced (Optional)</Label>
+                  <Label htmlFor="resolvePartName" className="text-xs">{t("partReplaced")}</Label>
                   <Input
                     id="resolvePartName"
-                    placeholder="e.g. Power supply board"
+                    placeholder={t("partPlaceholder")}
                     value={partName}
                     onChange={(e) => setPartName(e.target.value)}
                     className="mt-1 h-8 text-xs"
@@ -349,9 +357,9 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
 
           {/* Legal Attestation Statement */}
           <div className="rounded-md bg-emerald-50/50 dark:bg-emerald-950/30 p-3 border border-emerald-200/60 text-xs text-emerald-950 dark:text-emerald-200">
-            <span className="font-semibold block mb-1">Attestation Statement:</span>
+            <span className="font-semibold block mb-1">{t("attestationTitle")}</span>
             <p className="italic text-muted-foreground">
-              &quot;I confirm that the issue has been resolved and the resolution summary accurately describes the work performed.&quot;
+              {t("attestationQuote")}
             </p>
           </div>
 
@@ -359,29 +367,29 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
           <div>
             <Label htmlFor="resolvePassword" className="flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-muted-foreground" />
-              Electronic Signature Password *
+              {t("passwordLabel")}
             </Label>
             <Input
               id="resolvePassword"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your account password to sign..."
+              placeholder={t("passwordPlaceholder")}
               className="mt-1.5"
             />
             <p className="text-[11px] text-muted-foreground mt-1">
-              Generates a tamper-evident SHA-256 hash locked in the hospital regulatory audit chain.
+              {t("passwordHelp")}
             </p>
           </div>
 
           {/* Optional Comments */}
           <div>
-            <Label htmlFor="resolveComments">Comments / Sign-Off Note (optional)</Label>
+            <Label htmlFor="resolveComments">{t("commentsLabel")}</Label>
             <Input
               id="resolveComments"
               value={comments}
               onChange={(e) => setComments(e.target.value)}
-              placeholder="e.g. Device passed safety check, handed back to ward sister..."
+              placeholder={t("commentsPlaceholder")}
               className="mt-1.5 text-sm"
             />
           </div>
@@ -389,7 +397,7 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
+            {tWorkflow("cancel")}
           </Button>
           <Button
             onClick={handleResolve}
@@ -397,7 +405,7 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
             className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
           >
             <ShieldCheck className="w-4 h-4" />
-            {loading ? "Signing..." : "Sign & Mark as Resolved"}
+            {loading ? t("signing") : t("submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -409,15 +417,22 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
 
 function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumber?: string }) {
   const router = useRouter()
+  const tWorkflow = useTranslations("tickets.workflow")
+  const t = useTranslations("tickets.workflow.close")
+  const tResolve = useTranslations("tickets.workflow.resolve")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [reason, setReason] = useState("")
   const [password, setPassword] = useState("")
   const [comments, setComments] = useState("")
 
+  const ticketLabel = ticketNumber
+    ? tWorkflow("ticketPrefix", { number: ticketNumber })
+    : tWorkflow("serviceTicketFallback")
+
   const handleClose = async () => {
     if (!password) {
-      toast.error("Password is required for electronic signature authentication")
+      toast.error(tResolve("passwordError"))
       return
     }
 
@@ -429,14 +444,14 @@ function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumbe
     })
 
     if (result?.success) {
-      toast.success("Ticket closed & signed with cryptographic SHA-256 hash")
+      toast.success(t("success"))
       setOpen(false)
       setReason("")
       setPassword("")
       setComments("")
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to close ticket")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -446,36 +461,36 @@ function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumbe
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5">
           <XCircle className="w-4 h-4" />
-          Close &amp; Sign
+          {t("button")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <XCircle className="w-5 h-5 text-muted-foreground" />
-            <DialogTitle>Close Ticket with Electronic Signature</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
           </div>
           <DialogDescription>
-            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Permanent closure sign-off confirming resolution is verified.
+            {t("description", { ticketLabel })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Legal Attestation Statement */}
           <div className="rounded-md bg-muted/50 p-3 border text-xs">
-            <span className="font-semibold block mb-1">Attestation Statement:</span>
+            <span className="font-semibold block mb-1">{tResolve("attestationTitle")}</span>
             <p className="italic text-muted-foreground">
-              &quot;I confirm that the ticket resolution is sufficiently documented and complete under the applicable policy.&quot;
+              {t("attestationQuote")}
             </p>
           </div>
 
           <div>
-            <Label htmlFor="closureReason">Closure Reason / Final Verification Note</Label>
+            <Label htmlFor="closureReason">{t("reasonLabel")}</Label>
             <Textarea
               id="closureReason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Ward confirmed device operational and functioning in clinical use..."
+              placeholder={t("reasonPlaceholder")}
               rows={2}
               className="mt-1.5"
             />
@@ -484,14 +499,14 @@ function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumbe
           <div>
             <Label htmlFor="closePassword" className="flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-muted-foreground" />
-              Electronic Signature Password *
+              {tResolve("passwordLabel")}
             </Label>
             <Input
               id="closePassword"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your account password to sign..."
+              placeholder={tResolve("passwordPlaceholder")}
               className="mt-1.5"
             />
           </div>
@@ -499,7 +514,7 @@ function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumbe
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
+            {tWorkflow("cancel")}
           </Button>
           <Button
             onClick={handleClose}
@@ -507,7 +522,7 @@ function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumbe
             className="gap-1.5"
           >
             <ShieldCheck className="w-4 h-4" />
-            {loading ? "Signing..." : "Sign & Close Ticket"}
+            {loading ? t("signing") : t("submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -519,14 +534,20 @@ function CloseDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumbe
 
 function WaitForPartsDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumber?: string }) {
   const router = useRouter()
+  const tWorkflow = useTranslations("tickets.workflow")
+  const t = useTranslations("tickets.workflow.holdParts")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [reason, setReason] = useState("")
   const [partDescription, setPartDescription] = useState("")
 
+  const ticketLabel = ticketNumber
+    ? tWorkflow("ticketPrefix", { number: ticketNumber })
+    : tWorkflow("serviceTicketFallback")
+
   const handleHold = async () => {
     if (!reason.trim()) {
-      toast.error("Please specify what parts or vendor dependency is needed")
+      toast.error(t("reasonError"))
       return
     }
 
@@ -537,13 +558,13 @@ function WaitForPartsDialog({ ticketId, ticketNumber }: { ticketId: string; tick
     })
 
     if (result?.success) {
-      toast.success("Ticket put on hold: Waiting for spare parts")
+      toast.success(t("success"))
       setOpen(false)
       setReason("")
       setPartDescription("")
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to update ticket")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -553,55 +574,55 @@ function WaitForPartsDialog({ ticketId, ticketNumber }: { ticketId: string; tick
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/40">
           <Package className="w-4 h-4 text-amber-600" />
-          Wait for Parts
+          {t("button")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-amber-600" />
-            <DialogTitle>Hold Ticket for Spare Parts</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
           </div>
           <DialogDescription>
-            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Pause repair work until replacement parts or vendor service arrive.
+            {t("description", { ticketLabel })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div>
-            <Label htmlFor="partReason">Parts Needed / Dependency *</Label>
+            <Label htmlFor="partReason">{t("reasonLabel")}</Label>
             <Input
               id="partReason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Display cable, power supply board, valve kit..."
+              placeholder={t("reasonPlaceholder")}
               className="mt-1.5"
             />
           </div>
 
           <div>
-            <Label htmlFor="partDetails">Supplier / Order Details (optional)</Label>
+            <Label htmlFor="partDetails">{t("detailsLabel")}</Label>
             <Textarea
               id="partDetails"
               value={partDescription}
               onChange={(e) => setPartDescription(e.target.value)}
-              placeholder="e.g. Mindray PO# 49201, expected delivery in 3 days..."
+              placeholder={t("detailsPlaceholder")}
               rows={2}
               className="mt-1.5"
             />
           </div>
 
           <div className="rounded-md bg-amber-50/60 dark:bg-amber-950/30 p-3 border border-amber-200 text-xs text-amber-900 dark:text-amber-200">
-            <p className="font-medium">Device Status Change:</p>
+            <p className="font-medium">{t("noticeTitle")}</p>
             <p className="text-muted-foreground mt-0.5">
-              The linked medical device will be automatically marked as <strong>📦 Waiting for Spare Parts</strong> in department dashboards.
+              {t("noticeDescPrefix")} <strong>{t("noticeDescBadge")}</strong> {t("noticeDescSuffix")}
             </p>
           </div>
         </div>
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
+            {tWorkflow("cancel")}
           </Button>
           <Button
             onClick={handleHold}
@@ -609,7 +630,7 @@ function WaitForPartsDialog({ ticketId, ticketNumber }: { ticketId: string; tick
             className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
           >
             <Package className="w-4 h-4" />
-            {loading ? "Updating..." : "Place on Hold"}
+            {loading ? t("updating") : t("submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -621,16 +642,17 @@ function WaitForPartsDialog({ ticketId, ticketNumber }: { ticketId: string; tick
 
 export function ResumeWorkButton({ ticketId }: { ticketId: string }) {
   const router = useRouter()
+  const t = useTranslations("tickets.workflow.resume")
   const [loading, setLoading] = useState(false)
 
   const handleResume = async () => {
     setLoading(true)
     const result = await resumeTicketWork(ticketId)
     if (result?.success) {
-      toast.success("Spare parts received! Ticket resumed to In Progress")
+      toast.success(t("success"))
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to resume ticket")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -643,7 +665,7 @@ export function ResumeWorkButton({ ticketId }: { ticketId: string }) {
       className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm"
     >
       <PlayCircle className="w-4 h-4" />
-      {loading ? "Resuming..." : "Parts Received (Resume)"}
+      {loading ? t("loading") : t("button")}
     </Button>
   )
 }
@@ -660,6 +682,9 @@ function UpdateDeviceStatusDialog({
   currentDeviceStatus?: string
 }) {
   const router = useRouter()
+  const tWorkflow = useTranslations("tickets.workflow")
+  const t = useTranslations("tickets.workflow.updateStatus")
+  const tResolve = useTranslations("tickets.workflow.resolve")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [deviceStatus, setDeviceStatus] = useState(currentDeviceStatus || "under_repair")
@@ -668,16 +693,20 @@ function UpdateDeviceStatusDialog({
   const [supplierDetails, setSupplierDetails] = useState("")
   const [limitationsNote, setLimitationsNote] = useState("")
 
+  const ticketLabel = ticketNumber
+    ? tWorkflow("ticketPrefix", { number: ticketNumber })
+    : tWorkflow("serviceTicketFallback")
+
   const isWaiting = deviceStatus === "waiting_for_parts"
 
   const handleUpdate = async () => {
     if (isWaiting && partName.trim().length < 3) {
-      toast.error("Please enter the required spare part name (minimum 3 characters)")
+      toast.error(t("partNameError"))
       return
     }
 
     if (!isWaiting && notes.trim().length < 3) {
-      toast.error("Please enter a progress note (minimum 3 characters)")
+      toast.error(t("noteError"))
       return
     }
 
@@ -685,7 +714,7 @@ function UpdateDeviceStatusDialog({
     const isLimited = deviceStatus === "operational_with_limitations"
     const result = await updateTicketDeviceStatus(ticketId, {
       deviceStatusCode: deviceStatus,
-      notes: isWaiting ? (notes.trim() || `Waiting for ${partName.trim()}`) : notes.trim(),
+      notes: isWaiting ? (notes.trim() || t("waitingPrefix", { part: partName.trim() })) : notes.trim(),
       partName: isWaiting ? partName.trim() : undefined,
       supplierDetails: isWaiting && supplierDetails.trim() ? supplierDetails.trim() : undefined,
       limitationsNote: isLimited ? limitationsNote.trim() || undefined : undefined,
@@ -693,9 +722,9 @@ function UpdateDeviceStatusDialog({
 
     if (result?.success) {
       if (isWaiting) {
-        toast.success("Equipment placed on hold: waiting for spare parts")
+        toast.success(t("successHold"))
       } else {
-        toast.success("Device status updated and progress recorded to ticket")
+        toast.success(t("success"))
       }
       setOpen(false)
       setNotes("")
@@ -704,7 +733,7 @@ function UpdateDeviceStatusDialog({
       setLimitationsNote("")
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to update device status")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -714,38 +743,38 @@ function UpdateDeviceStatusDialog({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
           <Wrench className="w-4 h-4 text-slate-500" />
-          Update Status
+          {t("button")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Wrench className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-            <DialogTitle>Update Equipment Status &amp; Progress</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
           </div>
           <DialogDescription>
-            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Update equipment status while keeping ticket in progress.
+            {t("description", { ticketLabel })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div>
-            <Label htmlFor="activeDeviceStatus">Current Equipment Status</Label>
+            <Label htmlFor="activeDeviceStatus">{t("statusLabel")}</Label>
             <Select value={deviceStatus} onValueChange={setDeviceStatus}>
               <SelectTrigger id="activeDeviceStatus" className="w-full mt-1.5 text-xs sm:text-sm">
-                <SelectValue placeholder="Select equipment status..." />
+                <SelectValue placeholder={t("statusPlaceholder")} />
               </SelectTrigger>
               <SelectContent className="max-w-[calc(100vw-3rem)]">
-                <SelectItem value="under_repair">🛠️ Under Repair (Active Work)</SelectItem>
-                <SelectItem value="waiting_for_parts">📦 Waiting for Spare Parts / Vendor</SelectItem>
-                <SelectItem value="under_maintenance">🔧 Under Maintenance (Routine Service)</SelectItem>
-                <SelectItem value="operational_with_limitations">⚠️ Operational with Limitations (Partial Function)</SelectItem>
-                <SelectItem value="out_of_service">🚫 Out of Service (Unsafe / Quarantined)</SelectItem>
-                <SelectItem value="standby">💤 Standby (Temporarily Idle)</SelectItem>
+                <SelectItem value="under_repair">{t("statuses.under_repair")}</SelectItem>
+                <SelectItem value="waiting_for_parts">{t("statuses.waiting_for_parts")}</SelectItem>
+                <SelectItem value="under_maintenance">{t("statuses.under_maintenance")}</SelectItem>
+                <SelectItem value="operational_with_limitations">{t("statuses.operational_with_limitations")}</SelectItem>
+                <SelectItem value="out_of_service">{t("statuses.out_of_service")}</SelectItem>
+                <SelectItem value="standby">{t("statuses.standby")}</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground mt-1">
-              Reflects real-time equipment availability to hospital clinical staff.
+              {t("statusHelp")}
             </p>
           </div>
 
@@ -753,43 +782,43 @@ function UpdateDeviceStatusDialog({
             <div className="space-y-3 pt-1">
               <div className="rounded-md bg-amber-50/70 dark:bg-amber-950/40 p-3 border border-amber-200 text-xs text-amber-950 dark:text-amber-200 space-y-1">
                 <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
-                  <Package className="w-4 h-4 text-amber-600" />
-                  <span>Spare Parts Hold Workflow</span>
+                  <Package className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{t("partsWorkflowTitle")}</span>
                 </div>
                 <p className="text-muted-foreground">
-                  The ticket will be placed on hold and equipment marked <strong>Waiting for Spare Parts</strong>. A dedicated tracking card will appear on the ticket.
+                  {t("partsWorkflowPrefix")} <strong>{t("partsWorkflowBadge")}</strong>. {t("partsWorkflowSuffix")}
                 </p>
               </div>
 
               <div>
-                <Label htmlFor="partName">Required Spare Part / Component *</Label>
+                <Label htmlFor="partName">{t("partNameLabel")}</Label>
                 <Input
                   id="partName"
                   value={partName}
                   onChange={(e) => setPartName(e.target.value)}
-                  placeholder="e.g. Power supply board, ECG trunk cable, O2 sensor..."
+                  placeholder={t("partNamePlaceholder")}
                   className="mt-1.5 text-sm"
                 />
               </div>
 
               <div>
-                <Label htmlFor="supplierDetails">Supplier / Order Tracking Details (optional)</Label>
+                <Label htmlFor="supplierDetails">{t("supplierLabel")}</Label>
                 <Input
                   id="supplierDetails"
                   value={supplierDetails}
                   onChange={(e) => setSupplierDetails(e.target.value)}
-                  placeholder="e.g. Mindray PO# 49201, expected delivery in 3 days..."
+                  placeholder={t("supplierPlaceholder")}
                   className="mt-1.5 text-sm"
                 />
               </div>
 
               <div>
-                <Label htmlFor="progressNote">Additional Work Notes (optional)</Label>
+                <Label htmlFor="progressNote">{t("extraNotesLabel")}</Label>
                 <Textarea
                   id="progressNote"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Unit quarantined on bench; removed faulty component."
+                  placeholder={t("extraNotesPlaceholder")}
                   rows={2}
                   className="mt-1.5 text-sm"
                 />
@@ -801,18 +830,18 @@ function UpdateDeviceStatusDialog({
               {deviceStatus === "operational_with_limitations" && (
                 <div className="rounded-md bg-amber-50/70 dark:bg-amber-950/40 p-3 border border-amber-200/80 dark:border-amber-800 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Operating Limitations Notice</span>
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>{tResolve("limitationsTitle")}</span>
                   </div>
                   <Textarea
                     value={limitationsNote}
                     onChange={(e) => setLimitationsNote(e.target.value)}
-                    placeholder="Describe what functions or modes are limited and any clinical usage restrictions..."
+                    placeholder={tResolve("limitationsPlaceholder")}
                     rows={2}
                     className="text-sm bg-white dark:bg-zinc-900"
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    This note will be shown on the device profile so clinical staff understand equipment constraints.
+                    {t("limitationsHelp")}
                   </p>
                 </div>
               )}
@@ -820,23 +849,24 @@ function UpdateDeviceStatusDialog({
               {/* Out of Service — contextual warning */}
               {deviceStatus === "out_of_service" && (
                 <div className="rounded bg-rose-50 dark:bg-rose-950/40 p-2.5 border border-rose-300 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200">
-                  <AlertTriangle className="w-3.5 h-3.5 inline mr-1 text-rose-600" />
-                  <strong>Warning:</strong> This marks the device as unsafe / quarantined. Clinical staff will be informed that this equipment is unavailable. Use <strong>Resolve &amp; Sign</strong> if repair is complete.
+                  <AlertTriangle className="w-3.5 h-3.5 inline me-1 text-rose-600" />
+                  <strong>{t("warningLabel")}</strong> {t("outOfServiceWarningPrefix")}{" "}
+                  <strong>{t("outOfServiceWarningAction")}</strong> {t("outOfServiceWarningSuffix")}
                 </div>
               )}
 
               <div>
-                <Label htmlFor="progressNote">Progress Note / Diagnostic Findings *</Label>
+                <Label htmlFor="progressNote">{t("noteLabel")}</Label>
                 <Textarea
                   id="progressNote"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Unit disassembled on bench; power supply capacitor failed. Ordered replacement component..."
+                  placeholder={t("notePlaceholder")}
                   rows={3}
                   className="mt-1.5 text-sm"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Recorded in the ticket timeline and device audit history without closing or resolving this ticket.
+                  {t("noteHelp")}
                 </p>
               </div>
             </div>
@@ -845,7 +875,7 @@ function UpdateDeviceStatusDialog({
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
+            {tWorkflow("cancel")}
           </Button>
           <Button
             onClick={handleUpdate}
@@ -853,7 +883,7 @@ function UpdateDeviceStatusDialog({
             className={`gap-1.5 ${isWaiting ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}`}
           >
             {isWaiting ? <Package className="w-4 h-4" /> : null}
-            {loading ? "Saving..." : isWaiting ? "Place on Hold (Waiting for Parts)" : "Save Status & Note"}
+            {loading ? t("saving") : isWaiting ? t("submitHold") : t("submitSave")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -865,13 +895,19 @@ function UpdateDeviceStatusDialog({
 
 function ReopenDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumber?: string }) {
   const router = useRouter()
+  const tWorkflow = useTranslations("tickets.workflow")
+  const t = useTranslations("tickets.workflow.reopen")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [reason, setReason] = useState("")
 
+  const ticketLabel = ticketNumber
+    ? tWorkflow("ticketPrefix", { number: ticketNumber })
+    : tWorkflow("serviceTicketFallback")
+
   const handleReopen = async () => {
     if (reason.trim().length < 5) {
-      toast.error("Please provide a reason (minimum 5 characters)")
+      toast.error(t("reasonError"))
       return
     }
 
@@ -881,12 +917,12 @@ function ReopenDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumb
     })
 
     if (result?.success) {
-      toast.success("Ticket reopened — repair work resumed and device marked Under Repair")
+      toast.success(t("success"))
       setOpen(false)
       setReason("")
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to reopen ticket")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -896,34 +932,35 @@ function ReopenDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumb
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5 border-amber-500/40 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30">
           <RotateCcw className="w-4 h-4 text-amber-600" />
-          Reopen / Resume Work
+          {t("button")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <RotateCcw className="w-5 h-5 text-amber-600" />
-            <DialogTitle>Reopen Ticket &amp; Resume Work</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
           </div>
           <DialogDescription>
-            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Return ticket to active work and mark device Under Repair.
+            {t("description", { ticketLabel })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="rounded-md bg-amber-50/70 dark:bg-amber-950/40 p-3 border border-amber-200/80 text-xs text-amber-950 dark:text-amber-200">
             <p>
-              Reopening clears previous resolution details and moves the ticket back to <strong>In Progress</strong>. The device will be marked <strong>Under Repair</strong>.
+              {t("noticePrefix")} <strong>{t("noticeStatus1")}</strong>
+              {t("noticeMiddle")} <strong>{t("noticeStatus2")}</strong>.
             </p>
           </div>
 
           <div>
-            <Label htmlFor="reopenReason">Reason for Reopening *</Label>
+            <Label htmlFor="reopenReason">{t("reasonLabel")}</Label>
             <Textarea
               id="reopenReason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Issue recurred during clinical check, or repair incomplete..."
+              placeholder={t("reasonPlaceholder")}
               rows={3}
               className="mt-1.5 text-sm"
             />
@@ -932,7 +969,7 @@ function ReopenDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumb
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
+            {tWorkflow("cancel")}
           </Button>
           <Button
             onClick={handleReopen}
@@ -940,7 +977,7 @@ function ReopenDialog({ ticketId, ticketNumber }: { ticketId: string; ticketNumb
             className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
           >
             <RotateCcw className="w-4 h-4" />
-            {loading ? "Reopening..." : "Resume Work"}
+            {loading ? t("reopening") : t("submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -958,13 +995,19 @@ function RequestClarificationDialog({
   ticketNumber?: string
 }) {
   const router = useRouter()
+  const tWorkflow = useTranslations("tickets.workflow")
+  const t = useTranslations("tickets.workflow.clarification")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [question, setQuestion] = useState("")
 
+  const ticketLabel = ticketNumber
+    ? tWorkflow("ticketPrefix", { number: ticketNumber })
+    : tWorkflow("serviceTicketFallback")
+
   const handleRequest = async () => {
     if (question.trim().length < 5) {
-      toast.error("Please enter a clarification question (minimum 5 characters)")
+      toast.error(t("questionError"))
       return
     }
 
@@ -974,12 +1017,12 @@ function RequestClarificationDialog({
     })
 
     if (result?.success) {
-      toast.success("Clarification requested — ticket status set to Waiting for Requester")
+      toast.success(t("success"))
       setOpen(false)
       setQuestion("")
       router.refresh()
     } else {
-      toast.error((result as any)?.error || "Failed to request clarification")
+      toast.error((result as any)?.error || t("error"))
     }
     setLoading(false)
   }
@@ -993,28 +1036,28 @@ function RequestClarificationDialog({
           className="gap-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
         >
           <MessageCircleQuestion className="w-4 h-4 text-amber-600" />
-          Request Clarification
+          {t("button")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <MessageCircleQuestion className="w-5 h-5 text-amber-600" />
-            <DialogTitle>Request Ward Clarification</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
           </div>
           <DialogDescription>
-            {ticketNumber ? `Ticket ${ticketNumber}` : "Service Ticket"} — Ask the clinical requester a question and set status to Waiting for Requester.
+            {t("description", { ticketLabel })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-2">
           <div>
-            <Label htmlFor="clarificationQuestion">Question for Ward Staff *</Label>
+            <Label htmlFor="clarificationQuestion">{t("questionLabel")}</Label>
             <Textarea
               id="clarificationQuestion"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="e.g. Which bed/bay is the monitor currently in, and does the alarm trigger on AC power?"
+              placeholder={t("questionPlaceholder")}
               rows={3}
               className="mt-1.5 text-sm"
             />
@@ -1023,7 +1066,7 @@ function RequestClarificationDialog({
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
+            {tWorkflow("cancel")}
           </Button>
           <Button
             onClick={handleRequest}
@@ -1031,7 +1074,7 @@ function RequestClarificationDialog({
             className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
           >
             <MessageCircleQuestion className="w-4 h-4" />
-            {loading ? "Sending..." : "Send Question"}
+            {loading ? t("sending") : t("submit")}
           </Button>
         </DialogFooter>
       </DialogContent>
