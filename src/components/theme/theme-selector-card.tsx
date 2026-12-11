@@ -4,32 +4,34 @@ import * as React from 'react'
 import { useTheme, type Theme } from '@/components/providers/theme-provider'
 import { Sun, Moon, Monitor } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useTranslations } from 'next-intl'
 
 export function ThemeSelectorCard() {
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = React.useState(false)
+  const t = useTranslations('common')
 
   React.useEffect(() => {
     setMounted(true)
   }, [])
 
   const options: { value: Theme; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { value: 'light', label: 'Light', icon: Sun },
-    { value: 'dark', label: 'Dark', icon: Moon },
-    { value: 'system', label: 'System', icon: Monitor },
+    { value: 'light', label: t('theme.light'), icon: Sun },
+    { value: 'dark', label: t('theme.dark'), icon: Moon },
+    { value: 'system', label: t('theme.system'), icon: Monitor },
   ]
 
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1">
-        Appearance & Theme
+        {t('theme.sectionTitle')}
       </h3>
       <div className="bg-card rounded-xl border p-3 sm:p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-col">
-            <span className="text-sm font-medium leading-snug">Interface Theme</span>
+            <span className="text-sm font-medium leading-snug">{t('theme.interfaceTheme')}</span>
             <span className="text-xs text-muted-foreground">
-              Select your preferred visual style or sync with device settings
+              {t('theme.interfaceThemeDesc')}
             </span>
           </div>
         </div>

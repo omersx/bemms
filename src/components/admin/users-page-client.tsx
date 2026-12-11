@@ -33,6 +33,7 @@ import {
 import { AddUserTypeDialog, UserTypeSelection } from '@/components/admin/add-user-type-dialog';
 import { AddEngineerDialog } from '@/components/admin/add-engineer-dialog';
 import { AddDepartmentUserDialog } from '@/components/admin/add-department-user-dialog';
+import { useTranslations, useLocale } from 'next-intl';
 
 export interface UserItem {
   id: string;
@@ -59,6 +60,9 @@ interface UsersPageClientProps {
 export function UsersPageClient({ users }: UsersPageClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const t = useTranslations('admin');
+  const tCommon = useTranslations('common');
+  const locale = useLocale();
 
   // Dialog states
   const [isTypeDialogOpen, setIsTypeDialogOpen] = useState(false);
@@ -141,12 +145,12 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
     <div className="space-y-6">
       {/* ── Page Header ── */}
       <PageHeader
-        title="User Governance"
-        description="Provision, configure, and monitor biomedical engineers, department clinicians, and system administrators"
+        title={t('users.governanceTitle')}
+        description={t('users.governanceDesc')}
       >
         <Button onClick={() => setIsTypeDialogOpen(true)} className="gap-2 shadow-xs">
           <Plus className="w-4 h-4" />
-          Add User
+          {t('users.addUser')}
         </Button>
       </PageHeader>
 
@@ -155,7 +159,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
         <Card className="border shadow-2xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-xs font-medium text-muted-foreground">Total Users</span>
+              <span className="text-xs font-medium text-muted-foreground">{t('users.stats.totalUsers')}</span>
               <p className="text-2xl font-bold tracking-tight text-foreground">{stats.total}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-muted/60 flex items-center justify-center text-muted-foreground">
@@ -167,7 +171,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
         <Card className="border shadow-2xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-xs font-medium text-muted-foreground">Biomedical Engineers</span>
+              <span className="text-xs font-medium text-muted-foreground">{t('users.stats.biomedicalEngineers')}</span>
               <p className="text-2xl font-bold tracking-tight text-blue-600 dark:text-blue-400">{stats.engineers}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-blue-100/80 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 flex items-center justify-center">
@@ -179,7 +183,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
         <Card className="border shadow-2xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-xs font-medium text-muted-foreground">Clinical & Dept Staff</span>
+              <span className="text-xs font-medium text-muted-foreground">{t('users.stats.clinicalStaff')}</span>
               <p className="text-2xl font-bold tracking-tight text-purple-600 dark:text-purple-400">{stats.departmentStaff}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-purple-100/80 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400 flex items-center justify-center">
@@ -191,7 +195,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
         <Card className="border shadow-2xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-xs font-medium text-muted-foreground">Active Accounts</span>
+              <span className="text-xs font-medium text-muted-foreground">{t('users.stats.activeAccounts')}</span>
               <p className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">{stats.activeAccounts}</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-100/80 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center justify-center">
@@ -212,19 +216,19 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
           >
             <TabsList className="flex flex-wrap h-auto w-full sm:w-auto justify-start gap-1 p-1">
               <TabsTrigger value="all" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
-                All <span className="text-[10px] text-muted-foreground">({stats.total})</span>
+                {t('users.filters.all')} <span className="text-[10px] text-muted-foreground">({stats.total})</span>
               </TabsTrigger>
               <TabsTrigger value="engineer" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
                 <Wrench className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                Engineers <span className="text-[10px] text-muted-foreground">({stats.engineers})</span>
+                {t('users.filters.engineers')} <span className="text-[10px] text-muted-foreground">({stats.engineers})</span>
               </TabsTrigger>
               <TabsTrigger value="department" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
                 <Stethoscope className="w-3.5 h-3.5 text-purple-500 shrink-0" />
-                Staff <span className="text-[10px] text-muted-foreground">({stats.departmentStaff})</span>
+                {t('users.filters.staff')} <span className="text-[10px] text-muted-foreground">({stats.departmentStaff})</span>
               </TabsTrigger>
               <TabsTrigger value="admin" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                Admins <span className="text-[10px] text-muted-foreground">({stats.admins})</span>
+                {t('users.filters.admins')} <span className="text-[10px] text-muted-foreground">({stats.admins})</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -232,24 +236,24 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
           {/* Search and Status Dropdown */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto flex-1 min-w-[260px] lg:flex-initial">
             <div className="relative flex-1 min-w-[140px] lg:flex-initial lg:w-64">
-              <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Search className="w-4 h-4 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search users, email, dept..."
+                placeholder={t('users.filters.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 text-xs h-9 bg-background"
+                className="ps-8 text-xs h-9 bg-background"
               />
             </div>
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-[130px] shrink-0 h-9 text-xs">
-                <SelectValue placeholder="Status" />
+                <SelectValue placeholder={t('users.filters.statusPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="invited">Invited</SelectItem>
-                <SelectItem value="deactivated">Deactivated</SelectItem>
+                <SelectItem value="all">{t('users.filters.allStatuses')}</SelectItem>
+                <SelectItem value="active">{t('users.active')}</SelectItem>
+                <SelectItem value="invited">{t('users.invited')}</SelectItem>
+                <SelectItem value="deactivated">{t('users.deactivated')}</SelectItem>
               </SelectContent>
             </Select>
 
@@ -263,7 +267,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                   setCategoryFilter('all');
                 }}
                 className="h-9 w-9 text-muted-foreground hover:text-foreground"
-                title="Clear filters"
+                title={t('users.filters.clearFilters')}
               >
                 <FilterX className="w-4 h-4" />
               </Button>
@@ -274,16 +278,16 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
         {/* ── Users Table ── */}
         <div className="rounded-xl border bg-card shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
+            <table className="w-full text-start text-sm border-collapse">
               <thead>
                 <tr className="border-b bg-muted/40 text-xs font-semibold text-muted-foreground">
-                  <th className="py-3 px-4">User</th>
-                  <th className="py-3 px-3">Type</th>
-                  <th className="py-3 px-3">Roles</th>
-                  <th className="py-3 px-3">Facility / Department</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Last Login</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 text-start">{t('users.table.user')}</th>
+                  <th className="py-3 px-3 text-start">{t('users.table.type')}</th>
+                  <th className="py-3 px-3 text-start">{t('users.table.roles')}</th>
+                  <th className="py-3 px-3 text-start">{t('users.table.facilityDept')}</th>
+                  <th className="py-3 px-3 text-start">{t('users.table.status')}</th>
+                  <th className="py-3 px-3 text-start">{t('users.table.lastLogin')}</th>
+                  <th className="py-3 px-4 text-end">{t('users.table.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -330,7 +334,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                               </span>
                               {item.employeeIdentifier && (
                                 <span className="font-mono text-[10px] text-muted-foreground">
-                                  ID: {item.employeeIdentifier}
+                                  {t('users.table.idPrefix')} {item.employeeIdentifier}
                                 </span>
                               )}
                             </div>
@@ -345,7 +349,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                               className="text-[11px] gap-1 border-blue-200 bg-blue-50/70 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300 font-medium"
                             >
                               <Wrench className="w-3 h-3 text-blue-500" />
-                              Biomed Engineer
+                              {t('users.types.biomedEngineer')}
                             </Badge>
                           ) : isStaff ? (
                             <Badge
@@ -353,7 +357,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                               className="text-[11px] gap-1 border-purple-200 bg-purple-50/70 text-purple-700 dark:border-purple-900/60 dark:bg-purple-950/40 dark:text-purple-300 font-medium"
                             >
                               <Stethoscope className="w-3 h-3 text-purple-500" />
-                              Clinical Staff
+                              {t('users.types.clinicalStaff')}
                             </Badge>
                           ) : isAdmin ? (
                             <Badge
@@ -361,11 +365,11 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                               className="text-[11px] gap-1 border-amber-200 bg-amber-50/70 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300 font-medium"
                             >
                               <ShieldCheck className="w-3 h-3 text-amber-500" />
-                              Administrator
+                              {t('users.types.administrator')}
                             </Badge>
                           ) : (
                             <Badge variant="outline" className="text-[11px] text-muted-foreground font-medium">
-                              User
+                              {t('users.types.user')}
                             </Badge>
                           )}
                         </td>
@@ -380,11 +384,13 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                                   variant="secondary"
                                   className="text-[10px] px-1.5 py-0 font-normal"
                                 >
-                                  {role.name || role.code}
+                                  {role.code && typeof (tCommon as any).has === 'function' && (tCommon as any).has(`roleCodes.${role.code}`)
+                                    ? tCommon(`roleCodes.${role.code}` as any)
+                                    : role.name || role.code}
                                 </Badge>
                               ))
                             ) : (
-                              <span className="text-muted-foreground text-xs italic">No roles</span>
+                              <span className="text-muted-foreground text-xs italic">{t('users.table.noRoles')}</span>
                             )}
                           </div>
                         </td>
@@ -399,7 +405,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                               </span>
                             ) : (
                               <span className="text-muted-foreground text-xs italic">
-                                Facility-wide
+                                {t('users.table.facilityWide')}
                               </span>
                             )}
                             {item.hospitalName && (
@@ -418,25 +424,25 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                         {/* Last Login */}
                         <td className="py-3 px-3 whitespace-nowrap text-xs text-muted-foreground">
                           {item.lastLoginAt ? (
-                            new Date(item.lastLoginAt).toLocaleDateString(undefined, {
+                            new Date(item.lastLoginAt).toLocaleDateString(locale === 'ar' ? 'ar-EG' : undefined, {
                               month: 'short',
                               day: 'numeric',
                               year: 'numeric',
                             })
                           ) : (
-                            <span className="italic text-muted-foreground/70">Never</span>
+                            <span className="italic text-muted-foreground/70">{t('users.table.never')}</span>
                           )}
                         </td>
 
                         {/* Actions */}
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td className="py-3 px-4 text-end whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
                             <Button
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8 text-muted-foreground hover:text-foreground"
                               asChild
-                              title="View user details"
+                              title={t('users.table.viewDetails')}
                             >
                               <Link href={`/admin/users/${item.id}`}>
                                 <Eye className="w-4 h-4" />
@@ -447,7 +453,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                               size="icon"
                               className="h-8 w-8 text-muted-foreground hover:text-foreground"
                               asChild
-                              title="Edit user profile"
+                              title={t('users.table.editProfile')}
                             >
                               <Link href={`/admin/users/${item.id}/edit`}>
                                 <Edit className="w-4 h-4" />
@@ -463,11 +469,11 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                     <td colSpan={7} className="text-center py-12 text-muted-foreground">
                       <div className="flex flex-col items-center justify-center space-y-2">
                         <Users className="w-8 h-8 text-muted-foreground/50" />
-                        <p className="text-sm font-medium">No users found</p>
+                        <p className="text-sm font-medium">{t('users.noUsers')}</p>
                         <p className="text-xs text-muted-foreground/80 max-w-xs">
                           {searchQuery || statusFilter !== 'all' || categoryFilter !== 'all'
-                            ? 'Try adjusting your search terms or active filters.'
-                            : 'Get started by adding your first biomedical engineer or department staff member.'}
+                            ? t('users.empty.adjustFilters')
+                            : t('users.empty.getStarted')}
                         </p>
                         {!searchQuery && statusFilter === 'all' && categoryFilter === 'all' && (
                           <Button
@@ -476,7 +482,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
                             className="mt-2 gap-1.5"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            Add User
+                            {t('users.addUser')}
                           </Button>
                         )}
                       </div>

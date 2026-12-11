@@ -12,7 +12,125 @@
     "closedThisMonthDesc": "Completed work orders",
     "recentTasks": "Recent Tasks",
     "recentTasksDesc": "Latest maintenance requests and scheduled work",
-    "viewAll": "View All Tasks"
+    "viewAll": "View All Tasks",
+    "searchPlaceholder": "Search maintenance tasks..."
+  },
+  "columns": {
+    "taskNumber": "Task #",
+    "title": "Title",
+    "device": "Device",
+    "type": "Type",
+    "maintenanceType": "Maintenance Type",
+    "priority": "Priority",
+    "status": "Status",
+    "assignee": "Assignee",
+    "dueDate": "Due Date",
+    "noDevice": "No device",
+    "assetPrefix": "Asset:"
+  },
+  "tasksPage": {
+    "title": "Maintenance Tasks",
+    "subtitle": "View, filter, and manage maintenance work orders and execution stages",
+    "searchPlaceholder": "Search tasks by title, number..."
+  },
+  "plansPage": {
+    "title": "Preventive Maintenance Plans",
+    "subtitle": "Configure automated recurring PM schedules, calibration cycles, and maintenance routines",
+    "newPlan": "New Plan",
+    "emptyTitle": "No Preventive Maintenance Plans Yet",
+    "emptyDesc": "Create your first recurring PM or calibration plan linked to a real inventory device. Work orders will be automatically generated when due.",
+    "createPlan": "Create PM Plan",
+    "defaultTitle": "Preventive Maintenance Plan",
+    "unknownDevice": "Unknown Device",
+    "every": "Every",
+    "units": {
+      "days": "days",
+      "day": "day",
+      "weeks": "weeks",
+      "week": "week",
+      "months": "months",
+      "month": "month",
+      "years": "years",
+      "year": "year"
+    },
+    "generateDueTasks": "Generate Due Tasks",
+    "generatedSuccess": "Generated {count} due work order(s).",
+    "generateFailed": "Failed to generate scheduled tasks",
+    "openActiveWorkOrder": "Open Active Work Order"
+  },
+  "checklistsPage": {
+    "title": "Checklist Templates",
+    "subtitle": "Standardized inspection checklists, test procedures, and maintenance protocols",
+    "newTemplate": "New Template",
+    "emptyTitle": "No Checklist Templates Yet",
+    "emptyDesc": "Create version-controlled maintenance checklists, electrical safety routines, and calibration protocols that engineers can sign off directly inside work orders.",
+    "createTemplate": "Create Template",
+    "stepsCount": "inspection step(s)",
+    "moreItems": "+{count} more item(s)"
+  },
+  "statuses": {
+    "draft": "Draft",
+    "assigned": "Assigned",
+    "in_progress": "In Progress",
+    "waiting_dependency": "Waiting Dependency",
+    "work_complete": "Work Complete",
+    "awaiting_review": "Awaiting Review",
+    "returned_for_rework": "Returned for Rework",
+    "awaiting_release": "Awaiting Release",
+    "closed": "Closed",
+    "cancelled": "Cancelled"
+  },
+  "typeBadges": {
+    "preventive_maintenance": "Preventive Maintenance",
+    "corrective_maintenance": "Corrective Maintenance",
+    "troubleshooting": "Troubleshooting",
+    "inspection": "Inspection",
+    "calibration": "Calibration",
+    "electrical_safety_testing": "Electrical Safety Testing",
+    "performance_testing": "Performance Testing",
+    "installation_commissioning": "Installation / Commissioning",
+    "software_configuration": "Software Configuration",
+    "decommissioning": "Decommissioning",
+    "other": "Other Maintenance"
+  },
+  "dueState": {
+    "scheduled": "Scheduled",
+    "due_soon": "Due Soon",
+    "due_today": "Due Today",
+    "overdue": "Overdue",
+    "completed": "Completed",
+    "deferred": "Deferred",
+    "cancelled": "Cancelled"
+  },
+  "priorityBadges": {
+    "p1_critical": "P1 Critical",
+    "critical": "Critical",
+    "p2_high": "P2 High",
+    "high": "High",
+    "p3_normal": "P3 Normal",
+    "medium": "Medium",
+    "normal": "Normal",
+    "p4_low": "P4 Low",
+    "low": "Low"
+  },
+  "checklistResult": {
+    "passed": "Passed",
+    "failed": "Failed",
+    "not_applicable": "Not Applicable",
+    "requires_follow_up": "Requires Follow-up"
+  },
+  "finalResult": {
+    "passed": "Passed",
+    "passed_with_limitations": "Passed with Limitations",
+    "failed": "Failed",
+    "no_fault_found": "No Fault Found",
+    "decommission_recommended": "Decommission Recommended",
+    "requires_external_service": "Requires External Service"
+  },
+  "planStatus": {
+    "active": "Active",
+    "paused": "Paused",
+    "archived": "Archived"
   },
   "plans": {
     "title": "PM Plans",

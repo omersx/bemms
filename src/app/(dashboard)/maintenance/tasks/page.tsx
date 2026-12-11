@@ -10,15 +10,17 @@ import {
 import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 import Link from "next/link"
+import { getTranslations } from "next-intl/server"
 
 export default async function MaintenanceTasksPage() {
   const result = await listMaintenanceTasks({ page: 1, pageSize: 100 })
   const tasks = result?.success && Array.isArray(result.data) ? result.data : []
+  const t = await getTranslations("maintenance")
 
   const columns = [
     {
       key: "taskNumber",
-      header: "Task #",
+      header: t("columns.taskNumber"),
       render: (item: any) => (
         <Link
           href={`/maintenance/tasks/${item.id}`}
@@ -30,7 +32,7 @@ export default async function MaintenanceTasksPage() {
     },
     {
       key: "title",
-      header: "Title",
+      header: t("columns.title"),
       render: (item: any) => (
         <Link
           href={`/maintenance/tasks/${item.id}`}
@@ -42,15 +44,15 @@ export default async function MaintenanceTasksPage() {
     },
     {
       key: "device",
-      header: "Device",
+      header: t("columns.device"),
       render: (item: any) => (
         <div>
           <span className="text-sm font-medium">
-            {item.device?.name || "No device"}
+            {item.device?.name || t("columns.noDevice")}
           </span>
           {item.device?.assetNumber && (
             <span className="text-xs text-muted-foreground block">
-              Asset: {item.device.assetNumber}
+              {t("columns.assetPrefix")} {item.device.assetNumber}
             </span>
           )}
         </div>
@@ -58,37 +60,37 @@ export default async function MaintenanceTasksPage() {
     },
     {
       key: "maintenanceType",
-      header: "Maintenance Type",
+      header: t("columns.maintenanceType"),
       render: (item: any) => (
         <MaintenanceTypeBadge type={item.maintenanceType} />
       ),
     },
     {
       key: "priorityCode",
-      header: "Priority",
+      header: t("columns.priority"),
       render: (item: any) => (
         <PriorityBadge priority={item.priorityCode} showIcon />
       ),
     },
     {
       key: "statusCode",
-      header: "Status",
+      header: t("columns.status"),
       render: (item: any) => (
         <MaintenanceStatusBadge status={item.statusCode} showIcon />
       ),
     },
     {
       key: "assignee",
-      header: "Assignee",
+      header: t("columns.assignee"),
       render: (item: any) => (
         <span className="text-sm">
-          {item.assignedEngineer?.fullName || "Unassigned"}
+          {item.assignedEngineer?.fullName || t("tasks.unassigned")}
         </span>
       ),
     },
     {
       key: "dueDate",
-      header: "Due Date",
+      header: t("columns.dueDate"),
       render: (item: any) => (
         <span className="text-xs text-muted-foreground">
           {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : "—"}
@@ -100,8 +102,8 @@ export default async function MaintenanceTasksPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Maintenance Tasks"
-        description="View, filter, and manage maintenance work orders and execution stages"
+        title={t("tasksPage.title")}
+        description={t("tasksPage.subtitle")}
       />
 
       <MaintenanceNav />
@@ -111,7 +113,8 @@ export default async function MaintenanceTasksPage() {
         columns={columns}
         searchable={true}
         searchKey="title"
-        searchPlaceholder="Search tasks by title, number..."
+        searchPlaceholder={t("tasksPage.searchPlaceholder")}
+        emptyMessage={t("tasks.noTasks")}
       />
     </div>
   )

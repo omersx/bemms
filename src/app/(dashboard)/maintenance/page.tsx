@@ -60,7 +60,7 @@ export default async function MaintenanceDashboardPage() {
   const columns = [
     {
       key: "taskNumber",
-      header: "Task #",
+      header: t("columns.taskNumber"),
       render: (item: any) => (
         <Link
           href={`/maintenance/tasks/${item.id}`}
@@ -72,7 +72,7 @@ export default async function MaintenanceDashboardPage() {
     },
     {
       key: "title",
-      header: "Title",
+      header: t("columns.title"),
       render: (item: any) => (
         <Link
           href={`/maintenance/tasks/${item.id}`}
@@ -84,15 +84,15 @@ export default async function MaintenanceDashboardPage() {
     },
     {
       key: "device",
-      header: "Device",
+      header: t("columns.device"),
       render: (item: any) => (
         <div>
           <span className="text-sm font-medium">
-            {item.device?.name || "No device"}
+            {item.device?.name || t("columns.noDevice")}
           </span>
           {item.device?.assetNumber && (
             <span className="text-xs text-muted-foreground block">
-              Asset: {item.device.assetNumber}
+              {t("columns.assetPrefix")} {item.device.assetNumber}
             </span>
           )}
         </div>
@@ -100,30 +100,30 @@ export default async function MaintenanceDashboardPage() {
     },
     {
       key: "maintenanceType",
-      header: "Type",
+      header: t("columns.type"),
       render: (item: any) => (
         <MaintenanceTypeBadge type={item.maintenanceType} />
       ),
     },
     {
       key: "statusCode",
-      header: "Status",
+      header: t("columns.status"),
       render: (item: any) => (
         <MaintenanceStatusBadge status={item.statusCode} showIcon />
       ),
     },
     {
       key: "assignee",
-      header: "Assignee",
+      header: t("columns.assignee"),
       render: (item: any) => (
         <span className="text-sm">
-          {item.assignedEngineer?.fullName || "Unassigned"}
+          {item.assignedEngineer?.fullName || t("tasks.unassigned")}
         </span>
       ),
     },
     {
       key: "dueDate",
-      header: "Due Date",
+      header: t("columns.dueDate"),
       render: (item: any) => (
         <span className="text-xs text-muted-foreground">
           {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : "—"}
@@ -224,7 +224,8 @@ export default async function MaintenanceDashboardPage() {
           columns={columns}
           searchable={true}
           searchKey="title"
-          searchPlaceholder="Search maintenance tasks..."
+          searchPlaceholder={t("dashboard.searchPlaceholder")}
+          emptyMessage={t("tasks.noTasks")}
         />
       </div>
     </div>

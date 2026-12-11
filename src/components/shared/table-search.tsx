@@ -57,3 +57,8 @@ export function TableSearch({
     </div>
   );
 }
+
+export function LocalizedTableText({ messageKey }: { messageKey: 'noResults' | 'noMatchingRecords' }) {
+  const t = useTranslations('common');
+  return <>{t(`table.${messageKey}`)}</>;
+}

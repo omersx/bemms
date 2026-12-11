@@ -141,7 +141,8 @@
     "selected": "محدد",
     "actions": "الإجراءات",
     "columns": "الأعمدة",
-    "toggleColumns": "إظهار/إخفاء الأعمدة"
+    "toggleColumns": "إظهار/إخفاء الأعمدة",
+    "noMatchingRecords": "لم يتم العثور على سجلات مطابقة."
   },
   "time": {
     "justNow": "الآن",
@@ -192,7 +193,67 @@
     "toggle": "تغيير المظهر",
     "light": "فاتح",
     "dark": "داكن",
-    "system": "تلقائي (حسب النظام)"
+    "system": "النظام",
+    "sectionTitle": "المظهر والسمة",
+    "interfaceTheme": "سمة الواجهة",
+    "interfaceThemeDesc": "اختر نمط العرض المفضل لديك أو زامنه مع إعدادات الجهاز"
+  },
+  "moreMenu": {
+    "defaultUser": "مستخدم",
+    "myProfile": "ملفي الشخصي",
+    "signOutAccount": "تسجيل الخروج من الحساب",
+    "sections": {
+      "equipmentHelpdesk": "الأجهزة الطبية ومكتب المساعدة",
+      "maintenanceOps": "الصيانة والعمليات التشغيلية",
+      "analyticsNotifications": "التقارير التحليلية والإشعارات",
+      "notifications": "الإشعارات",
+      "systemAdmin": "إدارة النظام"
+    },
+    "items": {
+      "myDepartment": "قسمي",
+      "myDepartmentDesc": "عرض أجهزة القسم الخاص بك وحالتها التشغيلية",
+      "deviceInventory": "سجل الأجهزة الطبية",
+      "deviceInventoryDesc": "استعراض وبحث وإدارة جميع الأجهزة والمعدات الطبية",
+      "departments": "الأقسام الطبية",
+      "departmentsDesc": "استكشاف أقسام المستشفى والأجهزة التابعة لكل قسم",
+      "scanQr": "مسح رمز QR",
+      "scanQrDesc": "مسح سريع لملصق الجهاز الطبي باستخدام الكاميرا",
+      "myTickets": "تذاكري",
+      "myTicketsDesc": "متابعة بلاغات أعطال الأجهزة التي قمت بإرسالها",
+      "helpdeskTickets": "تذاكر الدعم والصيانة",
+      "helpdeskTicketsDesc": "عرض تذاكر الخدمة وبلاغات الأعطال وحالاتها",
+      "reportProblem": "الإبلاغ عن عطل",
+      "reportProblemDesc": "تقديم بلاغ عطل لجهاز طبي أو طلب خدمة فنية",
+      "ourEngineeringTeam": "فريق الهندسة الطبية",
+      "ourEngineeringTeamDesc": "عرض مهندسي الأجهزة الطبية وبيانات التواصل والمناوبات",
+      "engineeringTeam": "فريق الهندسة الطبية",
+      "engineeringTeamDesc": "جدول فريق الهندسة الطبية والمناوبات والاستدعاء الطارئ",
+      "dailyRound": "الجولة اليومية للمهندس",
+      "dailyRoundDesc": "بدء أو استكمال الجولة اليومية وفحوصات الأقسام",
+      "maintenance": "الصيانة الطبية",
+      "maintenanceDesc": "المركز الرئيسي لأوامر العمل وخطط الصيانة وقوائم الفحص",
+      "reportsCompliance": "التقارير والامتثال",
+      "reportsComplianceDesc": "تقارير الجرد، التذاكر، التزام الصيانة الوقائية، أعباء العمل والتكاليف",
+      "notifications": "الإشعارات",
+      "notificationsDesc": "التنبيهات والتحديثات وإعدادات الإشعارات",
+      "usersRoles": "المستخدمون والأدوار",
+      "usersRolesDesc": "إدارة الكوادر والمهندسين والصلاحيات الوظيفية",
+      "generalSettings": "الإعدادات العامة",
+      "generalSettingsDesc": "إدارة المؤسسة الصحية ومرافق المستشفى",
+      "auditLogs": "سجلات التدقيق والمراجعة",
+      "auditLogsDesc": "سجلات التوقيعات الإلكترونية والتتبع الموثق"
+    }
+  },
+  "roleCodes": {
+    "SYS_ADMIN": "مدير النظام",
+    "ORG_ADMIN": "مدير المؤسسة",
+    "HOSP_ADMIN": "مدير المستشفى",
+    "BIOMED_MGR": "مدير الهندسة الطبية",
+    "BIOMED_ENG": "مهندس أجهزة طبية",
+    "BIOMED_TECH": "فني أجهزة طبية",
+    "DEPT_MGR": "مدير القسم",
+    "STAFF": "كادر سريري",
+    "AUDITOR": "مدقق جودة"
   },
   "labels": {
     "id": "المعرّف",

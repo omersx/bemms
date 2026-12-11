@@ -19,6 +19,7 @@ import {
   User,
 } from "lucide-react"
 import Link from "next/link"
+import { getTranslations } from "next-intl/server"
 
 export const dynamic = "force-dynamic"
 
@@ -44,12 +45,22 @@ export default async function MaintenancePlansPage() {
 
   const result = await listMaintenancePlans()
   const plans = result?.success && Array.isArray(result.data) ? result.data : []
+  const t = await getTranslations("maintenance")
+
+  const resolveUnitLabel = (unit?: string) => {
+    const normalized = unit ? unit.toLowerCase() : ""
+    const key = `plansPage.units.${normalized}`
+    if (normalized && typeof (t as any).has === "function" && (t as any).has(key)) {
+      return t(key as any)
+    }
+    return unit || ""
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Preventive Maintenance Plans"
-        description="Configure automated recurring PM schedules, calibration cycles, and maintenance routines"
+        title={t("plansPage.title")}
+        description={t("plansPage.subtitle")}
       >
         {canManagePlans && (
           <div className="flex flex-wrap items-center gap-2">
@@ -57,7 +68,7 @@ export default async function MaintenancePlansPage() {
             <Button asChild>
               <Link href="/maintenance/plans/new">
                 <Plus className="w-4 h-4 me-2" />
-                New Plan
+                {t("plansPage.newPlan")}
               </Link>
             </Button>
           </div>
@@ -72,9 +83,9 @@ export default async function MaintenancePlansPage() {
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
               <Calendar className="h-6 w-6" />
             </div>
-            <CardTitle className="text-lg">No Preventive Maintenance Plans Yet</CardTitle>
+            <CardTitle className="text-lg">{t("plansPage.emptyTitle")}</CardTitle>
             <CardDescription className="max-w-md mx-auto">
-              Create your first recurring PM or calibration plan linked to a real inventory device. Work orders will be automatically generated when due.
+              {t("plansPage.emptyDesc")}
             </CardDescription>
           </CardHeader>
           {canManagePlans && (
@@ -82,7 +93,7 @@ export default async function MaintenancePlansPage() {
               <Button asChild>
                 <Link href="/maintenance/plans/new">
                   <Plus className="w-4 h-4 me-2" />
-                  Create PM Plan
+                  {t("plansPage.createPlan")}
                 </Link>
               </Button>
             </CardContent>
@@ -93,14 +104,14 @@ export default async function MaintenancePlansPage() {
           {plans.map((plan: any) => {
             const latestOccurrence = plan.occurrences?.[0]
             const dueState = getLiveDueState(plan.nextDueDate, latestOccurrence?.dueState)
-            const frequencyLabel = `Every ${plan.frequencyInterval} ${plan.frequencyUnit}`
+            const frequencyLabel = `${t("plansPage.every")} ${plan.frequencyInterval} ${resolveUnitLabel(plan.frequencyUnit)}`
 
             return (
               <Card key={plan.id} className="flex flex-col justify-between hover:shadow-md transition-shadow">
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle className="text-base font-semibold line-clamp-2">
-                      {plan.title || "Preventive Maintenance Plan"}
+                      {plan.title || t("plansPage.defaultTitle")}
                     </CardTitle>
                     <MaintenancePlanStatusBadge status={plan.status} />
                   </div>
@@ -114,7 +125,7 @@ export default async function MaintenancePlansPage() {
                         {plan.device.name}
                       </Link>
                     ) : (
-                      <span>Unknown Device</span>
+                      <span>{t("plansPage.unknownDevice")}</span>
                     )}
                     {plan.device?.assetNumber && (
                       <span className="text-muted-foreground font-mono">
@@ -128,13 +139,13 @@ export default async function MaintenancePlansPage() {
                   <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-border">
                     <div className="space-y-1">
                       <span className="text-muted-foreground flex items-center gap-1">
-                        <RotateCw className="w-3 h-3" /> Frequency
+                        <RotateCw className="w-3 h-3" /> {t("plans.frequency")}
                       </span>
                       <span className="font-medium text-foreground">{frequencyLabel}</span>
                     </div>
                     <div className="space-y-1">
                       <span className="text-muted-foreground flex items-center gap-1">
-                        <Calendar className="w-3 h-3" /> Next Due Date
+                        <Calendar className="w-3 h-3" /> {t("plans.nextDue")}
                       </span>
                       <span className="font-medium text-foreground">
                         {new Date(plan.nextDueDate).toLocaleDateString()}
@@ -146,7 +157,7 @@ export default async function MaintenancePlansPage() {
                     <div className="flex items-center gap-1 text-muted-foreground min-w-0">
                       <User className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
-                        {plan.assignedEngineer?.fullName || "Unassigned"}
+                        {plan.assignedEngineer?.fullName || t("tasks.unassigned")}
                       </span>
                     </div>
                     <DueStateBadge dueState={dueState} showIcon />
@@ -159,7 +170,7 @@ export default async function MaintenancePlansPage() {
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
                       >
                         <ClipboardList className="w-3.5 h-3.5" />
-                        Open Active Work Order →
+                        {t("plansPage.openActiveWorkOrder")}
                       </Link>
                     </div>
                   )}

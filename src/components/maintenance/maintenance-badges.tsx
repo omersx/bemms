@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { useTranslations } from "next-intl"
 import {
   Shield,
   Wrench,
@@ -42,6 +43,19 @@ function formatLabel(value?: string | null): string {
   return value
     .replace(/_/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function resolveBadgeLabel(
+  t: ReturnType<typeof useTranslations>,
+  namespace: string,
+  normalized: string,
+  fallbackValue?: string | null
+): string {
+  const key = `${namespace}.${normalized}`
+  if (normalized && typeof (t as any).has === "function" && (t as any).has(key)) {
+    return t(key as any)
+  }
+  return formatLabel(fallbackValue)
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +131,7 @@ export function MaintenanceStatusBadge({
   className,
   showIcon = false,
 }: MaintenanceStatusBadgeProps) {
+  const t = useTranslations("maintenance")
   const normalized = status ? status.toLowerCase() : ""
   const config = maintenanceStatusConfig[normalized] || {
     label: formatLabel(status),
@@ -124,6 +139,7 @@ export function MaintenanceStatusBadge({
     icon: HelpCircle,
   }
   const Icon = config.icon
+  const label = resolveBadgeLabel(t, "statuses", normalized, status)
 
   return (
     <Badge
@@ -131,7 +147,7 @@ export function MaintenanceStatusBadge({
       className={cn("inline-flex items-center gap-1.5 font-medium text-xs", config.className, className)}
     >
       {showIcon && <Icon className="h-3 w-3 shrink-0" />}
-      <span>{config.label}</span>
+      <span>{label}</span>
     </Badge>
   )
 }
@@ -214,6 +230,7 @@ export function MaintenanceTypeBadge({
   className,
   showIcon = true,
 }: MaintenanceTypeBadgeProps) {
+  const t = useTranslations("maintenance")
   const normalized = type ? type.toLowerCase() : ""
   const config = maintenanceTypeConfig[normalized] || {
     label: formatLabel(type),
@@ -221,6 +238,7 @@ export function MaintenanceTypeBadge({
     icon: Wrench,
   }
   const Icon = config.icon
+  const label = resolveBadgeLabel(t, "typeBadges", normalized, type)
 
   return (
     <Badge
@@ -228,7 +246,7 @@ export function MaintenanceTypeBadge({
       className={cn("inline-flex items-center gap-1.5 font-medium text-xs", config.className, className)}
     >
       {showIcon && <Icon className="h-3 w-3 shrink-0" />}
-      <span>{config.label}</span>
+      <span>{label}</span>
     </Badge>
   )
 }
@@ -293,6 +311,7 @@ export function DueStateBadge({
   className,
   showIcon = true,
 }: DueStateBadgeProps) {
+  const t = useTranslations("maintenance")
   const target = state || dueState
   const normalized = target ? target.toLowerCase() : ""
   const config = dueStateConfig[normalized] || {
@@ -301,6 +320,7 @@ export function DueStateBadge({
     icon: Calendar,
   }
   const Icon = config.icon
+  const label = resolveBadgeLabel(t, "dueState", normalized, target)
 
   return (
     <Badge
@@ -308,7 +328,7 @@ export function DueStateBadge({
       className={cn("inline-flex items-center gap-1.5 font-medium text-xs", config.className, className)}
     >
       {showIcon && <Icon className="h-3 w-3 shrink-0" />}
-      <span>{config.label}</span>
+      <span>{label}</span>
     </Badge>
   )
 }
@@ -383,6 +403,7 @@ export function PriorityBadge({
   className,
   showIcon = false,
 }: PriorityBadgeProps) {
+  const t = useTranslations("maintenance")
   const target = priority || level
   const normalized = target ? target.toLowerCase() : ""
   const config = priorityConfig[normalized] || {
@@ -390,6 +411,7 @@ export function PriorityBadge({
     className: "bg-muted text-muted-foreground border-border",
   }
   const Icon = config.icon
+  const label = resolveBadgeLabel(t, "priorityBadges", normalized, target)
 
   return (
     <Badge
@@ -397,7 +419,7 @@ export function PriorityBadge({
       className={cn("inline-flex items-center gap-1 font-medium text-xs", config.className, className)}
     >
       {showIcon && Icon && <Icon className="h-3 w-3 shrink-0" />}
-      <span>{config.label}</span>
+      <span>{label}</span>
     </Badge>
   )
 }
@@ -447,6 +469,7 @@ export function ChecklistResultBadge({
   className,
   showIcon = true,
 }: ChecklistResultBadgeProps) {
+  const t = useTranslations("maintenance")
   const target = result || status
   const normalized = target ? target.toLowerCase() : ""
   const config = checklistResultConfig[normalized] || {
@@ -455,6 +478,7 @@ export function ChecklistResultBadge({
     icon: HelpCircle,
   }
   const Icon = config.icon
+  const label = resolveBadgeLabel(t, "checklistResult", normalized, target)
 
   return (
     <Badge
@@ -462,7 +486,7 @@ export function ChecklistResultBadge({
       className={cn("inline-flex items-center gap-1.5 font-medium text-xs", config.className, className)}
     >
       {showIcon && <Icon className="h-3 w-3 shrink-0" />}
-      <span>{config.label}</span>
+      <span>{label}</span>
     </Badge>
   )
 }
@@ -520,6 +544,7 @@ export function FinalResultBadge({
   className,
   showIcon = true,
 }: FinalResultBadgeProps) {
+  const t = useTranslations("maintenance")
   const normalized = result ? result.toLowerCase() : ""
   const config = finalResultConfig[normalized] || {
     label: formatLabel(result),
@@ -527,6 +552,7 @@ export function FinalResultBadge({
     icon: HelpCircle,
   }
   const Icon = config.icon
+  const label = resolveBadgeLabel(t, "finalResult", normalized, result)
 
   return (
     <Badge
@@ -534,7 +560,7 @@ export function FinalResultBadge({
       className={cn("inline-flex items-center gap-1.5 font-medium text-xs", config.className, className)}
     >
       {showIcon && <Icon className="h-3 w-3 shrink-0" />}
-      <span>{config.label}</span>
+      <span>{label}</span>
     </Badge>
   )
 }
@@ -564,15 +590,17 @@ export function MaintenancePlanStatusBadge({
   status?: string | null
   className?: string
 }) {
+  const t = useTranslations("maintenance")
   const normalized = status ? status.toLowerCase() : ""
   const config = planStatusConfig[normalized] || {
     label: formatLabel(status),
     className: "bg-muted text-muted-foreground border-border",
   }
+  const label = resolveBadgeLabel(t, "planStatus", normalized, status)
 
   return (
     <Badge variant="outline" className={cn("font-medium text-xs", config.className, className)}>
-      {config.label}
+      {label}
     </Badge>
   )
 }

@@ -141,7 +141,8 @@
     "selected": "selected",
     "actions": "Actions",
     "columns": "Columns",
-    "toggleColumns": "Toggle columns"
+    "toggleColumns": "Toggle columns",
+    "noMatchingRecords": "No matching records found."
   },
   "time": {
     "justNow": "Just now",
@@ -192,7 +193,67 @@
     "toggle": "Toggle theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "System"
+    "system": "System",
+    "sectionTitle": "Appearance & Theme",
+    "interfaceTheme": "Interface Theme",
+    "interfaceThemeDesc": "Select your preferred visual style or sync with device settings"
+  },
+  "moreMenu": {
+    "defaultUser": "User",
+    "myProfile": "My Profile",
+    "signOutAccount": "Sign Out of Account",
+    "sections": {
+      "equipmentHelpdesk": "Equipment & Helpdesk",
+      "maintenanceOps": "Maintenance & Operations",
+      "analyticsNotifications": "Analytics & Notifications",
+      "notifications": "Notifications",
+      "systemAdmin": "System Administration"
+    },
+    "items": {
+      "myDepartment": "My Department",
+      "myDepartmentDesc": "View your department equipment and status",
+      "deviceInventory": "Device Inventory",
+      "deviceInventoryDesc": "Browse, search, and manage all biomedical equipment",
+      "departments": "Departments",
+      "departmentsDesc": "Explore hospital departments and departmental equipment",
+      "scanQr": "Scan QR Code",
+      "scanQrDesc": "Quick scan device label with camera",
+      "myTickets": "My Tickets",
+      "myTicketsDesc": "Track your reported device problems",
+      "helpdeskTickets": "Helpdesk Tickets",
+      "helpdeskTicketsDesc": "View service tickets, fault reports, and status",
+      "reportProblem": "Report a Problem",
+      "reportProblemDesc": "Submit an equipment issue or service request",
+      "ourEngineeringTeam": "Our Engineering Team",
+      "ourEngineeringTeamDesc": "View biomedical engineers, contact info, and schedules",
+      "engineeringTeam": "Engineering Team",
+      "engineeringTeamDesc": "Biomedical engineering duty roster, shifts, and on-call schedules",
+      "dailyRound": "Engineer's Daily Round",
+      "dailyRoundDesc": "Start or continue daily department round and inspections",
+      "maintenance": "Maintenance",
+      "maintenanceDesc": "Hub for work orders, PM plans, and safety checklists",
+      "reportsCompliance": "Reports & Compliance",
+      "reportsComplianceDesc": "Inventory, tickets, PM compliance, workload & cost reports",
+      "notifications": "Notifications",
+      "notificationsDesc": "Alerts, updates, and notification settings",
+      "usersRoles": "Users & Roles",
+      "usersRolesDesc": "Manage staff, engineers, and permissions",
+      "generalSettings": "General Settings",
+      "generalSettingsDesc": "Manage health system organization and hospital facilities",
+      "auditLogs": "Audit Logs",
+      "auditLogsDesc": "Electronic signatures and traceability logs"
+    }
+  },
+  "roleCodes": {
+    "SYS_ADMIN": "System Admin",
+    "ORG_ADMIN": "Org Admin",
+    "HOSP_ADMIN": "Hospital Admin",
+    "BIOMED_MGR": "Biomed Manager",
+    "BIOMED_ENG": "Biomed Engineer",
+    "BIOMED_TECH": "Biomed Technician",
+    "DEPT_MGR": "Department Manager",
+    "STAFF": "Clinical Staff",
+    "AUDITOR": "Auditor"
   },
   "labels": {
     "id": "ID",

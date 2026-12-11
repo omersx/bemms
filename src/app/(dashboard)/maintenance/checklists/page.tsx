@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ClipboardCheck, ListChecks, Plus } from "lucide-react"
 import Link from "next/link"
+import { getTranslations } from "next-intl/server"
 
 export const dynamic = "force-dynamic"
 
@@ -22,18 +23,19 @@ export default async function ChecklistTemplatesPage() {
     ? await listChecklistTemplates(user.organizationId)
     : { success: true, data: [] }
   const templates = res?.success && Array.isArray(res.data) ? res.data : []
+  const t = await getTranslations("maintenance")
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Checklist Templates"
-        description="Standardized inspection checklists, test procedures, and maintenance protocols"
+        title={t("checklistsPage.title")}
+        description={t("checklistsPage.subtitle")}
       >
         {canCreate && (
           <Button asChild>
             <Link href="/maintenance/checklists/new">
               <Plus className="w-4 h-4 me-2" />
-              New Template
+              {t("checklistsPage.newTemplate")}
             </Link>
           </Button>
         )}
@@ -47,9 +49,9 @@ export default async function ChecklistTemplatesPage() {
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
               <ClipboardCheck className="h-6 w-6" />
             </div>
-            <CardTitle className="text-xl">No Checklist Templates Yet</CardTitle>
+            <CardTitle className="text-xl">{t("checklistsPage.emptyTitle")}</CardTitle>
             <CardDescription className="max-w-md mx-auto">
-              Create version-controlled maintenance checklists, electrical safety routines, and calibration protocols that engineers can sign off directly inside work orders.
+              {t("checklistsPage.emptyDesc")}
             </CardDescription>
           </CardHeader>
           {canCreate && (
@@ -57,7 +59,7 @@ export default async function ChecklistTemplatesPage() {
               <Button asChild>
                 <Link href="/maintenance/checklists/new" className="gap-2">
                   <Plus className="w-4 h-4" />
-                  Create Template
+                  {t("checklistsPage.createTemplate")}
                 </Link>
               </Button>
             </CardContent>
@@ -89,7 +91,7 @@ export default async function ChecklistTemplatesPage() {
                   <div className="flex items-center gap-1.5 text-muted-foreground border-t pt-2.5">
                     <ListChecks className="w-4 h-4 text-primary" />
                     <span className="font-medium text-foreground">{items.length}</span>
-                    <span>inspection step(s)</span>
+                    <span>{t("checklistsPage.stepsCount")}</span>
                   </div>
                   {items.length > 0 && (
                     <ul className="space-y-1 text-muted-foreground">
@@ -99,7 +101,7 @@ export default async function ChecklistTemplatesPage() {
                         </li>
                       ))}
                       {items.length > 3 && (
-                        <li className="text-[11px] italic">+{items.length - 3} more item(s)</li>
+                        <li className="text-[11px] italic">{t("checklistsPage.moreItems", { count: items.length - 3 })}</li>
                       )}
                     </ul>
                   )}

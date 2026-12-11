@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TableSearch } from "./table-search";
+import { TableSearch, LocalizedTableText } from "./table-search";
 
 export interface ColumnDef<T> {
   key: string;
@@ -42,11 +42,11 @@ export function DataTable<T extends Record<string, any>>({
   columns,
   data,
   searchable = false,
-  searchPlaceholder = "Search...",
-  emptyMessage = "No results found.",
+  searchPlaceholder,
+  emptyMessage,
   searchKey,
 }: DataTableProps<T>) {
-  const isSearchable = searchable || Boolean(searchKey) || (searchPlaceholder !== "Search..." && Boolean(searchPlaceholder));
+  const isSearchable = searchable || Boolean(searchKey) || Boolean(searchPlaceholder);
 
   const tableContent = (
     <div className="rounded-md border bg-card overflow-hidden">
@@ -62,7 +62,7 @@ export function DataTable<T extends Record<string, any>>({
           {data.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columns.length} className="h-24 text-center">
-                {emptyMessage}
+                {emptyMessage ?? <LocalizedTableText messageKey="noResults" />}
               </TableCell>
             </TableRow>
           ) : (
@@ -81,7 +81,7 @@ export function DataTable<T extends Record<string, any>>({
               ))}
               <TableRow data-no-results style={{ display: "none" }}>
                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  No matching records found.
+                  <LocalizedTableText messageKey="noMatchingRecords" />
                 </TableCell>
               </TableRow>
             </>

@@ -12,7 +12,125 @@
     "closedThisMonthDesc": "أوامر شغل مكتملة ومغلقة",
     "recentTasks": "أحدث مهام الصيانة",
     "recentTasksDesc": "أحدث طلبات الصيانة وأعمال الصيانة المجدولة",
-    "viewAll": "عرض جميع المهام"
+    "viewAll": "عرض جميع المهام",
+    "searchPlaceholder": "البحث في مهام الصيانة..."
+  },
+  "columns": {
+    "taskNumber": "رقم المهمة",
+    "title": "العنوان",
+    "device": "الجهاز الطبي",
+    "type": "النوع",
+    "maintenanceType": "نوع الصيانة",
+    "priority": "الأولوية",
+    "status": "الحالة",
+    "assignee": "المسؤول",
+    "dueDate": "تاريخ الاستحقاق",
+    "noDevice": "بدون جهاز",
+    "assetPrefix": "رقم الأصل:"
+  },
+  "tasksPage": {
+    "title": "أوامر ومهام الصيانة",
+    "subtitle": "عرض وتصفية وإدارة أوامر العمل ومراحل التنفيذ الهندسي",
+    "searchPlaceholder": "البحث في المهام بالعنوان أو الرقم..."
+  },
+  "plansPage": {
+    "title": "خطط الصيانة الوقائية",
+    "subtitle": "تهيئة جداول الصيانة الوقائية الدورية ودورات المعايرة والفحص الروتيني",
+    "newPlan": "خطة جديدة",
+    "emptyTitle": "لا توجد خطط صيانة وقائية بعد",
+    "emptyDesc": "أنشئ أول خطة صيانة وقائية أو معايرة متكررة مرتبطة بجهاز في السجل. سيتم توليد أوامر العمل تلقائياً عند حلول موعدها.",
+    "createPlan": "إنشاء خطة صيانة وقائية",
+    "defaultTitle": "خطة صيانة وقائية",
+    "unknownDevice": "جهاز غير معروف",
+    "every": "كل",
+    "units": {
+      "days": "أيام",
+      "day": "يوم",
+      "weeks": "أسابيع",
+      "week": "أسبوع",
+      "months": "أشهر",
+      "month": "شهر",
+      "years": "سنوات",
+      "year": "سنة"
+    },
+    "generateDueTasks": "توليد المهام المستحقة",
+    "generatedSuccess": "تم توليد {count} أمر عمل مستحق.",
+    "generateFailed": "فشل في توليد المهام المجدولة",
+    "openActiveWorkOrder": "فتح أمر العمل النشط"
+  },
+  "checklistsPage": {
+    "title": "نماذج قوائم الفحص",
+    "subtitle": "قوائم الفحص القياسية وإجراءات الاختبار وبروتوكولات الصيانة المعتمدة",
+    "newTemplate": "نموذج جديد",
+    "emptyTitle": "لا توجد قوائم فحص بعد",
+    "emptyDesc": "أنشئ قوائم فحص موثقة بالإصدارات وفحوصات السلامة الكهربائية وبروتوكولات المعايرة ليتمكن المهندسون من اعتمادها داخل أوامر العمل.",
+    "createTemplate": "إنشاء نموذج قائمة فحص",
+    "stepsCount": "بند فحص",
+    "moreItems": "+{count} بنداً إضافياً"
+  },
+  "statuses": {
+    "draft": "مسودة",
+    "assigned": "تم التعيين",
+    "in_progress": "قيد التنفيذ",
+    "waiting_dependency": "بانتظار إجراء معلق",
+    "work_complete": "اكتمل العمل",
+    "awaiting_review": "بانتظار المراجعة",
+    "returned_for_rework": "معاد للتعديل",
+    "awaiting_release": "بانتظار الإفراج",
+    "closed": "مغلق",
+    "cancelled": "ملغى"
+  },
+  "typeBadges": {
+    "preventive_maintenance": "صيانة وقائية",
+    "corrective_maintenance": "صيانة تصحيحية",
+    "troubleshooting": "استكشاف الأعطال",
+    "inspection": "فحص ومعاينة",
+    "calibration": "معايرة",
+    "electrical_safety_testing": "اختبار السلامة الكهربائية",
+    "performance_testing": "اختبار الأداء",
+    "installation_commissioning": "تركيب وتشغيل",
+    "software_configuration": "تهيئة البرمجيات",
+    "decommissioning": "إخراج من الخدمة",
+    "other": "صيانة أخرى"
+  },
+  "dueState": {
+    "scheduled": "مجدول",
+    "due_soon": "مستحق قريباً",
+    "due_today": "مستحق اليوم",
+    "overdue": "متأخر عن الموعد",
+    "completed": "مكتمل",
+    "deferred": "مؤجل",
+    "cancelled": "ملغى"
+  },
+  "priorityBadges": {
+    "p1_critical": "P1 حرج",
+    "critical": "حرج",
+    "p2_high": "P2 عالي",
+    "high": "عالي",
+    "p3_normal": "P3 عادي",
+    "medium": "متوسط",
+    "normal": "عادي",
+    "p4_low": "P4 منخفض",
+    "low": "منخفض"
+  },
+  "checklistResult": {
+    "passed": "ناجح / مطابق",
+    "failed": "غير مطابق",
+    "not_applicable": "لا ينطبق",
+    "requires_follow_up": "يتطلب متابعة"
+  },
+  "finalResult": {
+    "passed": "ناجح / سليم",
+    "passed_with_limitations": "ناجح مع قيود تشغيلية",
+    "failed": "فشل الاختبار",
+    "no_fault_found": "لم يتم العثور على عطل",
+    "decommission_recommended": "يُوصى بإخراجه من الخدمة",
+    "requires_external_service": "يتطلب صيانة خارجية"
+  },
+  "planStatus": {
+    "active": "نشطة",
+    "paused": "متوقفة مؤقتاً",
+    "archived": "مؤرشفة"
   },
   "plans": {
     "title": "خطط الصيانة الوقائية PM Plans",

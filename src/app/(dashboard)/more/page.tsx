@@ -26,10 +26,13 @@ import { SignOutButton } from '@/components/shared/sign-out-button';
 import { MoreItemBadge } from '@/components/layout/more-item-badge';
 import { ThemeSelectorCard } from '@/components/theme/theme-selector-card';
 import { LanguageSelectorCard } from '@/components/theme/language-selector-card';
+import { getTranslations } from 'next-intl/server';
 
 export default async function MorePage() {
   const session = await auth();
   if (!session?.user) redirect('/login');
+
+  const t = await getTranslations('common');
 
   const user = session.user as {
     id: string;
@@ -44,15 +47,23 @@ export default async function MorePage() {
   const isStaffOnly = hasRole(roles, 'STAFF', 'DEPT_MGR') && !isBiomed && !isAdmin;
   const canViewReports = await hasPermission(user.id, roles, 'REPORTS', 'VIEW');
 
+  const formatRoleBadge = (role: string) => {
+    const key = `roleCodes.${role}`;
+    if (typeof (t as any).has === 'function' && (t as any).has(key)) {
+      return t(key as any);
+    }
+    return role.replace(/_/g, ' ');
+  };
+
   const sections = [
     {
-      title: 'Equipment & Helpdesk',
+      title: t('moreMenu.sections.equipmentHelpdesk'),
       items: [
         ...(isStaffOnly
           ? [
               {
-                label: 'My Department',
-                description: 'View your department equipment and status',
+                label: t('moreMenu.items.myDepartment'),
+                description: t('moreMenu.items.myDepartmentDesc'),
                 href: '/my-department',
                 icon: Building2,
                 color: 'text-sky-500 bg-sky-50 dark:bg-sky-950',
@@ -60,40 +71,40 @@ export default async function MorePage() {
             ]
           : [
               {
-                label: 'Device Inventory',
-                description: 'Browse, search, and manage all biomedical equipment',
+                label: t('moreMenu.items.deviceInventory'),
+                description: t('moreMenu.items.deviceInventoryDesc'),
                 href: '/devices',
                 icon: Monitor,
                 color: 'text-blue-500 bg-blue-50 dark:bg-blue-950',
               },
               {
-                label: 'Departments',
-                description: 'Explore hospital departments and departmental equipment',
+                label: t('moreMenu.items.departments'),
+                description: t('moreMenu.items.departmentsDesc'),
                 href: '/departments',
                 icon: Building2,
                 color: 'text-sky-500 bg-sky-50 dark:bg-sky-950',
               },
             ]),
         {
-          label: 'Scan QR Code',
-          description: 'Quick scan device label with camera',
+          label: t('moreMenu.items.scanQr'),
+          description: t('moreMenu.items.scanQrDesc'),
           href: '/scan',
           icon: QrCode,
           color: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-950',
         },
         {
-          label: isStaffOnly ? 'My Tickets' : 'Helpdesk Tickets',
+          label: isStaffOnly ? t('moreMenu.items.myTickets') : t('moreMenu.items.helpdeskTickets'),
           description: isStaffOnly
-            ? 'Track your reported device problems'
-            : 'View service tickets, fault reports, and status',
+            ? t('moreMenu.items.myTicketsDesc')
+            : t('moreMenu.items.helpdeskTicketsDesc'),
           href: '/tickets',
           icon: TicketCheck,
           color: 'text-orange-500 bg-orange-50 dark:bg-orange-950',
           badgeKey: 'tickets',
         },
         {
-          label: 'Report a Problem',
-          description: 'Submit an equipment issue or service request',
+          label: t('moreMenu.items.reportProblem'),
+          description: t('moreMenu.items.reportProblemDesc'),
           href: '/tickets/create',
           icon: PlusCircle,
           color: 'text-red-500 bg-red-50 dark:bg-red-950',
@@ -101,8 +112,8 @@ export default async function MorePage() {
         ...(isStaffOnly
           ? [
               {
-                label: 'Our Engineering Team',
-                description: 'View biomedical engineers, contact info, and schedules',
+                label: t('moreMenu.items.ourEngineeringTeam'),
+                description: t('moreMenu.items.ourEngineeringTeamDesc'),
                 href: '/engineering-team',
                 icon: User,
                 color: 'text-purple-500 bg-purple-50 dark:bg-purple-950',
@@ -112,8 +123,8 @@ export default async function MorePage() {
         ...(isBiomed || isAdmin
           ? [
               {
-                label: 'Engineering Team',
-                description: 'Biomedical engineering duty roster, shifts, and on-call schedules',
+                label: t('moreMenu.items.engineeringTeam'),
+                description: t('moreMenu.items.engineeringTeamDesc'),
                 href: '/team',
                 icon: Users,
                 color: 'text-purple-500 bg-purple-50 dark:bg-purple-950',
@@ -125,18 +136,18 @@ export default async function MorePage() {
     ...(!isStaffOnly
       ? [
           {
-            title: 'Maintenance & Operations',
+            title: t('moreMenu.sections.maintenanceOps'),
             items: [
               {
-                label: "Engineer's Daily Round",
-                description: 'Start or continue daily department round and inspections',
+                label: t('moreMenu.items.dailyRound'),
+                description: t('moreMenu.items.dailyRoundDesc'),
                 href: '/rounds',
                 icon: Route,
                 color: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-950',
               },
               {
-                label: 'Maintenance',
-                description: 'Hub for work orders, PM plans, and safety checklists',
+                label: t('moreMenu.items.maintenance'),
+                description: t('moreMenu.items.maintenanceDesc'),
                 href: '/maintenance',
                 icon: Wrench,
                 color: 'text-indigo-500 bg-indigo-50 dark:bg-indigo-950',
@@ -147,13 +158,15 @@ export default async function MorePage() {
         ]
       : []),
     {
-      title: !canViewReports ? 'Notifications' : 'Analytics & Notifications',
+      title: !canViewReports
+        ? t('moreMenu.sections.notifications')
+        : t('moreMenu.sections.analyticsNotifications'),
       items: [
         ...(canViewReports
           ? [
               {
-                label: 'Reports & Compliance',
-                description: 'Inventory, tickets, PM compliance, workload & cost reports',
+                label: t('moreMenu.items.reportsCompliance'),
+                description: t('moreMenu.items.reportsComplianceDesc'),
                 href: '/reports',
                 icon: BarChart3,
                 color: 'text-rose-500 bg-rose-50 dark:bg-rose-950',
@@ -161,8 +174,8 @@ export default async function MorePage() {
             ]
           : []),
         {
-          label: 'Notifications',
-          description: 'Alerts, updates, and notification settings',
+          label: t('moreMenu.items.notifications'),
+          description: t('moreMenu.items.notificationsDesc'),
           href: '/notifications',
           icon: Bell,
           color: 'text-amber-500 bg-amber-50 dark:bg-amber-950',
@@ -173,25 +186,25 @@ export default async function MorePage() {
     ...(isAdmin
       ? [
           {
-            title: 'System Administration',
+            title: t('moreMenu.sections.systemAdmin'),
             items: [
               {
-                label: 'Users & Roles',
-                description: 'Manage staff, engineers, and permissions',
+                label: t('moreMenu.items.usersRoles'),
+                description: t('moreMenu.items.usersRolesDesc'),
                 href: '/admin/users',
                 icon: Users,
                 color: 'text-purple-500 bg-purple-50 dark:bg-purple-950',
               },
               {
-                label: 'General Settings',
-                description: 'Manage health system organization and hospital facilities',
+                label: t('moreMenu.items.generalSettings'),
+                description: t('moreMenu.items.generalSettingsDesc'),
                 href: '/admin/general',
                 icon: Building2,
                 color: 'text-blue-500 bg-blue-50 dark:bg-blue-950',
               },
               {
-                label: 'Audit Logs',
-                description: 'Electronic signatures and traceability logs',
+                label: t('moreMenu.items.auditLogs'),
+                description: t('moreMenu.items.auditLogsDesc'),
                 href: '/admin/audit-logs',
                 icon: ClipboardList,
                 color: 'text-stone-500 bg-stone-50 dark:bg-stone-950',
@@ -212,19 +225,19 @@ export default async function MorePage() {
               {user.fullName?.charAt(0) || <User className="w-6 h-6" />}
             </div>
             <div className="flex flex-col flex-1 min-w-0">
-              <h2 className="font-semibold text-base truncate">{user.fullName || 'User'}</h2>
+              <h2 className="font-semibold text-base truncate">{user.fullName || t('moreMenu.defaultUser')}</h2>
               <p className="text-xs text-muted-foreground truncate">{user.email}</p>
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {roles.map((role) => (
                   <Badge key={role} variant="secondary" className="text-[10px] px-1.5 py-0">
-                    {role.replace(/_/g, ' ')}
+                    {formatRoleBadge(role)}
                   </Badge>
                 ))}
               </div>
             </div>
           </Link>
           <Button asChild variant="outline" size="sm" className="shrink-0 text-xs">
-            <Link href="/profile">My Profile</Link>
+            <Link href="/profile">{t('moreMenu.myProfile')}</Link>
           </Button>
         </CardContent>
       </Card>
@@ -277,7 +290,7 @@ export default async function MorePage() {
         <SignOutButton
           variant="outline"
           className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/20 h-11 text-sm font-medium"
-          label="Sign Out of Account"
+          label={t('moreMenu.signOutAccount')}
         />
       </div>
     </div>

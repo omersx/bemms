@@ -51,8 +51,57 @@
     "changeStatus": "Change Status",
     "resetPassword": "Reset Password",
     "active": "Active",
+    "invited": "Invited",
     "suspended": "Suspended",
-    "deactivated": "Deactivated"
+    "deactivated": "Deactivated",
+    "governanceTitle": "User Governance",
+    "governanceDesc": "Provision, configure, and monitor biomedical engineers, department clinicians, and system administrators",
+    "stats": {
+      "totalUsers": "Total Users",
+      "biomedicalEngineers": "Biomedical Engineers",
+      "clinicalStaff": "Clinical & Dept Staff",
+      "activeAccounts": "Active Accounts"
+    },
+    "filters": {
+      "all": "All",
+      "engineers": "Engineers",
+      "staff": "Staff",
+      "admins": "Admins",
+      "statusPlaceholder": "Status",
+      "allStatuses": "All Statuses",
+      "searchPlaceholder": "Search users, email, dept...",
+      "clearFilters": "Clear filters"
+    },
+    "table": {
+      "user": "User",
+      "type": "Type",
+      "roles": "Roles",
+      "facilityDept": "Facility / Department",
+      "status": "Status",
+      "lastLogin": "Last Login",
+      "actions": "Actions",
+      "idPrefix": "ID:",
+      "noRoles": "No roles",
+      "facilityWide": "Facility-wide",
+      "never": "Never",
+      "viewDetails": "View user details",
+      "editProfile": "Edit user profile"
+    },
+    "types": {
+      "biomedEngineer": "Biomed Engineer",
+      "clinicalStaff": "Clinical Staff",
+      "administrator": "Administrator",
+      "user": "User"
+    },
+    "empty": {
+      "adjustFilters": "Try adjusting your search terms or active filters.",
+      "getStarted": "Get started by adding your first biomedical engineer or department staff member."
+    },
+    "addTypeDialog": {
+      "description": "Select the account type you would like to create. Each user type includes tailored permissions and workflow settings.",
+      "engineerDesc": "Add an engineer to the biomedical team roster with duty scheduling, department coverage, and technical specialization.",
+      "staffDesc": "Add clinical or administrative staff to a hospital department for equipment reporting and ticket management."
+    }
   },
   "roles": {
     "title": "Role Management",
@@ -230,6 +279,7 @@
     "tabs": {
       "providers": "Model Providers",
       "knowledgeBase": "Knowledge Base",
+      "skills": "Agent Skills",
       "mcp": "MCP Servers",
       "agents": "Agents & Audit"
     },

@@ -33,7 +33,7 @@ export function AddUserTypeDialog({
             {t('users.addUser')}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Select the account type you would like to create. Each user type includes tailored permissions and workflow settings.
+            {t('users.addTypeDialog.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -52,7 +52,7 @@ export function AddUserTypeDialog({
                 {t('roles.biomedEng')}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Add an engineer to the biomedical team roster with duty scheduling, department coverage, and technical specialization.
+                {t('users.addTypeDialog.engineerDesc')}
               </p>
             </div>
 
@@ -76,7 +76,7 @@ export function AddUserTypeDialog({
                 {t('roles.staff')}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Add clinical or administrative staff to a hospital department for equipment reporting and ticket management.
+                {t('users.addTypeDialog.staffDesc')}
               </p>
             </div>
 
