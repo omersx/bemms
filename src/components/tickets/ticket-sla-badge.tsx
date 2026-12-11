@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Clock, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { evaluateSla, SLA_CONFIG, SlaStatus } from '@/lib/utils/sla';
 import { cn } from '@/lib/utils';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface TicketSlaBadgeProps {
   targetAt?: Date | string | null;
@@ -15,6 +16,29 @@ interface TicketSlaBadgeProps {
   showIcon?: boolean;
 }
 
+function useLocalizedSlaRemaining() {
+  const t = useTranslations('tickets.sla');
+  return (sla: ReturnType<typeof evaluateSla>): string => {
+    if (sla.status === 'unknown') return '—';
+    if (sla.status === 'met') return t('met');
+    if (sla.isBreached && sla.remainingMinutes <= 0) {
+      const overdueMins = Math.abs(sla.remainingMinutes);
+      const overdueHours = Math.floor(overdueMins / 60);
+      const overdueDays = Math.floor(overdueHours / 24);
+      if (overdueDays > 0) return t('overdueDays', { d: overdueDays });
+      if (overdueHours > 0) return t('overdueHours', { h: overdueHours });
+      return t('overdueMins', { m: overdueMins });
+    }
+    if (sla.isBreached) return t('breached');
+
+    const remHours = Math.floor(sla.remainingMinutes / 60);
+    const remDays = Math.floor(remHours / 24);
+    if (remDays > 0) return t('leftDays', { d: remDays });
+    if (remHours > 0) return t('leftHours', { h: remHours });
+    return t('leftMins', { m: sla.remainingMinutes });
+  };
+}
+
 export function TicketSlaBadge({
   targetAt,
   completedAt,
@@ -22,13 +46,16 @@ export function TicketSlaBadge({
   className,
   showIcon = true,
 }: TicketSlaBadgeProps) {
+  const t = useTranslations('tickets.sla');
+  const formatRemaining = useLocalizedSlaRemaining();
   const sla = evaluateSla(targetAt, completedAt);
 
   if (sla.status === 'unknown') {
     return null;
   }
 
-  const prefix = type === 'response' ? 'Resp' : 'Res';
+  const prefix = type === 'response' ? t('respPrefix') : t('resPrefix');
+  const formattedText = formatRemaining(sla);
 
   const badgeStyles: Record<SlaStatus, string> = {
     met: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
@@ -54,10 +81,10 @@ export function TicketSlaBadge({
         badgeStyles[sla.status],
         className
       )}
-      title={`${type === 'response' ? 'Response SLA' : 'Resolution SLA'}: ${sla.formattedRemaining}`}
+      title={`${type === 'response' ? t('responseSla') : t('resolutionSla')}: ${formattedText}`}
     >
       {showIcon && icons[sla.status]}
-      <span>{prefix}: {sla.formattedRemaining}</span>
+      <span>{prefix}: {formattedText}</span>
     </Badge>
   );
 }
@@ -79,9 +106,17 @@ export function TicketSlaCard({
   priorityCode,
   className,
 }: TicketSlaCardProps) {
+  const t = useTranslations('tickets.sla');
+  const locale = useLocale();
+  const dateLocaleStr = locale === 'ar' ? 'ar-EG' : undefined;
   const respSla = evaluateSla(responseTargetAt, acknowledgedAt);
   const resSla = evaluateSla(resolutionTargetAt, resolvedAt);
-  const priorityInfo = SLA_CONFIG[priorityCode || 'p3_normal'] || SLA_CONFIG.p3_normal;
+  const pKey = priorityCode || 'p3_normal';
+  const priorityInfo = SLA_CONFIG[pKey] || SLA_CONFIG.p3_normal;
+  const priorityLabel =
+    typeof (t as any).has === 'function' && (t as any).has(`priorities.${pKey}`)
+      ? t(`priorities.${pKey}` as any)
+      : priorityInfo.label;
 
   if (respSla.status === 'unknown' && resSla.status === 'unknown') {
     return null;
@@ -102,11 +137,11 @@ export function TicketSlaCard({
         <div className="flex items-center justify-between">
           <CardTitle className="text-xs sm:text-sm font-semibold flex items-center gap-1.5">
             <Clock className="w-4 h-4 text-primary shrink-0" />
-            <span>SLA Targets ({priorityInfo.label})</span>
+            <span>{t('targetsTitle', { priority: priorityLabel })}</span>
           </CardTitle>
           {isAnyBreached && (
             <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-              SLA Breached
+              {t('slaBreached')}
             </Badge>
           )}
         </div>
@@ -115,10 +150,10 @@ export function TicketSlaCard({
         {/* Response Target */}
         <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-2">
           <div>
-            <div className="font-medium text-foreground">Response Target</div>
+            <div className="font-medium text-foreground">{t('responseTarget')}</div>
             <div className="text-[11px] text-muted-foreground">
-              Target: {priorityInfo.responseMinutes >= 60 ? `${priorityInfo.responseMinutes / 60}h` : `${priorityInfo.responseMinutes}m`}
-              {responseTargetAt && ` (${new Date(responseTargetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`}
+              {t('targetLabel')} {priorityInfo.responseMinutes >= 60 ? `${priorityInfo.responseMinutes / 60}h` : `${priorityInfo.responseMinutes}m`}
+              {responseTargetAt && ` (${new Date(responseTargetAt).toLocaleTimeString(dateLocaleStr, { hour: '2-digit', minute: '2-digit' })})`}
             </div>
           </div>
           <TicketSlaBadge
@@ -131,10 +166,10 @@ export function TicketSlaCard({
         {/* Resolution Target */}
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="font-medium text-foreground">Resolution Target</div>
+            <div className="font-medium text-foreground">{t('resolutionTarget')}</div>
             <div className="text-[11px] text-muted-foreground">
-              Target: {priorityInfo.resolutionMinutes >= 1440 ? `${priorityInfo.resolutionMinutes / 1440}d` : `${priorityInfo.resolutionMinutes / 60}h`}
-              {resolutionTargetAt && ` (${new Date(resolutionTargetAt).toLocaleDateString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })})`}
+              {t('targetLabel')} {priorityInfo.resolutionMinutes >= 1440 ? `${priorityInfo.resolutionMinutes / 1440}d` : `${priorityInfo.resolutionMinutes / 60}h`}
+              {resolutionTargetAt && ` (${new Date(resolutionTargetAt).toLocaleDateString(dateLocaleStr, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })})`}
             </div>
           </div>
           <TicketSlaBadge

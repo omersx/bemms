@@ -18,6 +18,7 @@ import {
   TicketCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTranslations } from 'next-intl';
 
 interface DeviceItem {
   id: string;
@@ -56,6 +57,7 @@ export function MyDepartmentView({
   devices,
   stats,
 }: MyDepartmentViewProps) {
+  const t = useTranslations('departments.myDept');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
@@ -114,16 +116,16 @@ export function MyDepartmentView({
   }, [devices, search, statusFilter]);
 
   const filters: { key: StatusFilter; label: string; count: number }[] = [
-    { key: 'all', label: 'All', count: stats.total },
-    { key: 'operational', label: 'Available', count: stats.operational },
+    { key: 'all', label: t('filters.all'), count: stats.total },
+    { key: 'operational', label: t('filters.available'), count: stats.operational },
     {
       key: 'maintenance',
-      label: 'Under Maint.',
+      label: t('filters.underMaint'),
       count: stats.underMaintenance,
     },
     {
       key: 'out_of_service',
-      label: 'Out of Service',
+      label: t('filters.outOfService'),
       count: stats.outOfService,
     },
   ];
@@ -131,13 +133,17 @@ export function MyDepartmentView({
   return (
     <div className="space-y-6 max-w-3xl mx-auto">
       <PageHeader
-        title="My Department"
-        description={`${department.name} \u00B7 ${department.hospitalName}`}
+        title={t('title')}
+        description={
+          department.hospitalName
+            ? `${department.name} · ${department.hospitalName}`
+            : department.name
+        }
       >
         <Link href="/tickets/create">
-          <Button size="lg" className="min-h-[44px]">
-            <PlusCircle className="mr-2 h-5 w-5" />
-            Report Problem
+          <Button size="lg" className="min-h-[44px] w-full sm:w-auto">
+            <PlusCircle className="me-2 h-5 w-5" />
+            {t('reportProblem')}
           </Button>
         </Link>
       </PageHeader>
@@ -147,7 +153,7 @@ export function MyDepartmentView({
         <Card className="shadow-sm">
           <CardContent className="p-3 text-center">
             <p className="text-2xl font-bold">{stats.total}</p>
-            <p className="text-xs text-muted-foreground">Total Devices</p>
+            <p className="text-xs text-muted-foreground">{t('stats.totalDevices')}</p>
           </CardContent>
         </Card>
         <Card className="shadow-sm border-green-200 dark:border-green-900 bg-green-50/50 dark:bg-green-950/20">
@@ -156,7 +162,7 @@ export function MyDepartmentView({
               {stats.operational}
             </p>
             <p className="text-xs text-green-600 dark:text-green-500">
-              Available
+              {t('stats.available')}
             </p>
           </CardContent>
         </Card>
@@ -166,7 +172,7 @@ export function MyDepartmentView({
               {stats.underMaintenance}
             </p>
             <p className="text-xs text-amber-600 dark:text-amber-500">
-              Maintenance
+              {t('stats.maintenance')}
             </p>
           </CardContent>
         </Card>
@@ -176,7 +182,7 @@ export function MyDepartmentView({
               {stats.outOfService}
             </p>
             <p className="text-xs text-red-600 dark:text-red-500">
-              Out of Service
+              {t('stats.outOfService')}
             </p>
           </CardContent>
         </Card>
@@ -184,12 +190,12 @@ export function MyDepartmentView({
 
       {/* Search */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Search devices by name, asset number, location..."
+          placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="pl-10"
+          className="ps-10"
         />
       </div>
 
@@ -216,9 +222,7 @@ export function MyDepartmentView({
         <div className="text-center py-12 border rounded-lg bg-muted/20">
           <Monitor className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
           <p className="text-sm text-muted-foreground">
-            {search
-              ? 'No devices match your search.'
-              : 'No devices in this category.'}
+            {search ? t('empty.noMatch') : t('empty.noCategory')}
           </p>
         </div>
       ) : (
@@ -233,6 +237,7 @@ export function MyDepartmentView({
 }
 
 function StaffDeviceCard({ device }: { device: DeviceItem }) {
+  const t = useTranslations('departments.myDept');
   const isOOS = ['out_of_service', 'decommissioned'].includes(
     device.currentStatusCode
   );
@@ -255,34 +260,39 @@ function StaffDeviceCard({ device }: { device: DeviceItem }) {
       {/* Status Banner for non-operational devices */}
       {isOOS && (
         <div className="bg-red-50 dark:bg-red-950/30 px-4 py-2 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-1.5 border-b border-red-200 dark:border-red-900">
-          <AlertTriangle className="w-3.5 h-3.5" />
-          OUT OF SERVICE — Do not use
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>{t('banners.outOfService')}</span>
         </div>
       )}
       {isMaint && (
         <div className="bg-amber-50 dark:bg-amber-950/30 px-4 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5 border-b border-amber-200 dark:border-amber-900">
-          <Wrench className="w-3.5 h-3.5" />
-          UNDER MAINTENANCE
+          <Wrench className="w-3.5 h-3.5 shrink-0" />
+          <span>{t('banners.underMaintenance')}</span>
         </div>
       )}
 
-      <CardContent className="p-4">
-        {/* Device Info */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h4 className="font-semibold text-sm truncate">{device.name}</h4>
-            <p className="text-xs text-muted-foreground truncate">
+      <CardContent className="p-3.5 sm:p-4">
+        {/* Device Info — stack badge cleanly above/aside on narrow mobile so long device names are never squished */}
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h4 className="font-semibold text-sm leading-snug break-words line-clamp-2">
+              {device.name}
+            </h4>
+            <p className="text-xs text-muted-foreground break-words">
               {device.assetNumber}
               {device.locationName && ` · ${device.locationName}`}
             </p>
             {device.manufacturerName && (
-              <p className="text-xs text-muted-foreground truncate mt-0.5">
+              <p className="text-xs text-muted-foreground break-words">
                 {device.manufacturerName}
                 {device.categoryName && ` · ${device.categoryName}`}
               </p>
             )}
           </div>
-          <DeviceStatusBadge status={device.currentStatusCode} />
+          <DeviceStatusBadge
+            status={device.currentStatusCode}
+            className="self-start shrink-0 whitespace-nowrap"
+          />
         </div>
 
         {/* Active Ticket Alert */}
@@ -304,26 +314,26 @@ function StaffDeviceCard({ device }: { device: DeviceItem }) {
         )}
 
         {/* Actions */}
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           {hasActiveTicket ? (
-            <Button asChild variant="outline" size="sm" className="min-h-[36px]">
+            <Button asChild variant="outline" size="sm" className="min-h-[36px] flex-1 sm:flex-initial">
               <Link href={`/tickets/${device.activeTickets[0].id}`}>
-                <TicketCheck className="mr-1.5 h-3.5 w-3.5" />
-                View Ticket
+                <TicketCheck className="me-1.5 h-3.5 w-3.5" />
+                {t('actions.viewTicket')}
               </Link>
             </Button>
           ) : (
-            <Button asChild size="sm" className="min-h-[36px]">
+            <Button asChild size="sm" className="min-h-[36px] flex-1 sm:flex-initial">
               <Link href={`/tickets/create?deviceId=${device.id}`}>
-                <PlusCircle className="mr-1.5 h-3.5 w-3.5" />
-                Report Problem
+                <PlusCircle className="me-1.5 h-3.5 w-3.5" />
+                {t('actions.reportProblem')}
               </Link>
             </Button>
           )}
-          <Button asChild variant="outline" size="sm" className="min-h-[36px]">
+          <Button asChild variant="outline" size="sm" className="min-h-[36px] flex-1 sm:flex-initial">
             <Link href={`/devices/${device.id}`}>
-              <Monitor className="mr-1.5 h-3.5 w-3.5" />
-              View Device
+              <Monitor className="me-1.5 h-3.5 w-3.5" />
+              {t('actions.viewDevice')}
             </Link>
           </Button>
         </div>

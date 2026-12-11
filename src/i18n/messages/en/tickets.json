@@ -90,7 +90,31 @@
     "noTicketsReported": "No Tickets Reported",
     "noTicketsDesc": "This equipment currently has no reported problems or maintenance tickets in the registry.",
     "reportFirstTicket": "Report First Ticket",
-    "viewDetails": "View details"
+    "viewDetails": "View details",
+    "finalDeviceStatus": "Final Device Status:",
+    "clinicalLimitations": "Clinical Limitations:",
+    "workflowNotice": "Workflow Notice:",
+    "workflowConflictDesc": "Ticket marked resolved, but device is Under Repair. Click Resume Work to track repair.",
+    "nonClinicalDisposition": "Non-Clinical Disposition:",
+    "nonClinicalDesc": "Flagged out of clinical service and barred from patient use.",
+    "qaReleaseRequired": "QA Release Required:",
+    "qaReleaseDesc": "Must be inspected and released by Biomedical QA before deployment.",
+    "reservePool": "Reserve Pool:",
+    "reservePoolDesc": "Unit operational and stored as backup inventory.",
+    "resolvedAtLabel": "Resolved {date}",
+    "resolvedByLabel": "by {name}",
+    "contextTitle": "Context",
+    "deviceLabel": "Device",
+    "assetPrefix": "Asset:",
+    "noDeviceLinked": "No device linked.",
+    "locationLabel": "Location",
+    "noSpecificRoom": "No specific room",
+    "defaultDepartment": "Department",
+    "defaultHospital": "Hospital",
+    "reportedByPrefix": "By",
+    "staffFallback": "Staff",
+    "biomedicalEngineer": "Biomedical Engineer",
+    "sparePartsFallback": "Spare parts ordered"
   },
   "categories": {
     "power_issue": "Power Issue",
@@ -184,6 +208,160 @@
     "noActive": "No active tickets in progress.",
     "noReported": "You haven't reported any equipment problems yet.",
     "scanQrHint": "Scan a device QR code or click \"Report Problem\" above to submit an issue."
+  },
+  "staffStatus": {
+    "new": {
+      "label": "Submitted",
+      "description": "Your report has been submitted to Biomedical Engineering."
+    },
+    "acknowledged": {
+      "label": "Reviewed",
+      "description": "Your report has been reviewed by the biomedical team."
+    },
+    "in_triage": {
+      "label": "Being reviewed",
+      "description": "The biomedical team is reviewing your report."
+    },
+    "assigned": {
+      "label": "Assigned to Engineering",
+      "description": "An engineer has been assigned to work on this."
+    },
+    "in_progress": {
+      "label": "Being repaired",
+      "description": "The engineer is actively working on this device."
+    },
+    "waiting_parts_vendor": {
+      "label": "Waiting for parts",
+      "description": "Repair is paused until replacement parts arrive."
+    },
+    "waiting_requester": {
+      "label": "Response requested",
+      "description": "The biomedical team needs more information from you."
+    },
+    "resolved": {
+      "label": "Resolved",
+      "description": "The issue has been fixed."
+    },
+    "closed": {
+      "label": "Closed",
+      "description": "This ticket is closed."
+    },
+    "cancelled": {
+      "label": "Cancelled",
+      "description": "This ticket was cancelled."
+    },
+    "reopened": {
+      "label": "Reopened",
+      "description": "This ticket has been reopened — work resumed."
+    }
+  },
+  "staffTracker": {
+    "title": "Repair Progress Tracker",
+    "steps": {
+      "submitted": "Submitted",
+      "reviewed": "Reviewed",
+      "assigned": "Assigned",
+      "partsOrder": "Parts",
+      "needsReply": "Reply",
+      "beingRepaired": "In Repair",
+      "resolved": "Resolved"
+    },
+    "sublabels": {
+      "logged": "Logged",
+      "triage": "Biomedical Triage",
+      "pendingEngineer": "Pending engineer",
+      "waitingParts": "Waiting parts",
+      "doctorReplyNeeded": "Reply needed",
+      "activeRepair": "Active repair",
+      "readyForClinical": "Ready for clinical use",
+      "pendingTesting": "Pending testing"
+    },
+    "needsResponseTitle": "Biomedical Engineering has asked a question",
+    "needsResponseDesc": "The technician needs more details from the ward staff to proceed with repairing this device. Please provide the requested answer below.",
+    "replySent": "Thank you! Your reply was sent directly to the biomedical team.",
+    "replyPlaceholder": "Type your response to the engineer here...",
+    "sending": "Sending...",
+    "sendAnswer": "Send Answer to Engineer",
+    "partsTitle": "Spare Parts On Order",
+    "requiredComponent": "Required component:",
+    "vendorPartFallback": "Replacement part ordered from vendor",
+    "partsResumeNotice": "Repair will resume as soon as the package arrives at the hospital biomedical workshop.",
+    "assignedEngineerBadge": "Assigned Engineer",
+    "assignedEngineerDesc": "Biomedical Engineering · Handling your device repair",
+    "callExt": "Call Ext. {ext}",
+    "callEngineer": "Call Engineer",
+    "email": "Email",
+    "resolvedTitle": "Equipment Tested & Cleared for Clinical Use",
+    "resolvedDesc": "Biomedical repair work is complete. The equipment has passed functional safety testing and is safe for bedside deployment."
+  },
+  "dispatch": {
+    "waitingCompact": "Waiting for engineer · {duration}",
+    "waitingUrgentTitle": "🚨 URGENT — Waiting for engineer to accept",
+    "waitingTitle": "⏳ Waiting for engineer to accept",
+    "waitingDesc": "No engineer has accepted this ticket yet. Waiting for {duration}.",
+    "waitingCriticalExtra": "This ticket affects patient care and requires immediate attention.",
+    "acceptedCompact": "Accepted by {name}",
+    "acceptedTitle": "✅ Engineer {name} accepted this ticket",
+    "acceptedDesc": "Accepted on {date} at {time}. Your reported issue is being investigated.",
+    "lessThanMin": "< 1m",
+    "daysShort": "{d}d {h}h",
+    "hoursShort": "{h}h {m}m",
+    "minutesShort": "{m}m"
+  },
+  "timeDisplay": {
+    "justNow": "Reported just now ({time})",
+    "minutesAgo": "Reported {minutes}m ago ({time})",
+    "hoursAgo": "Reported {hours}h ago ({time})",
+    "yesterday": "Reported yesterday at {time}",
+    "onDate": "Reported {date} at {time}",
+    "recently": "Reported recently"
+  },
+  "detailTabs": {
+    "details": "Details",
+    "chat": "Chat",
+    "timeline": "Timeline",
+    "all": "All"
+  },
+  "sla": {
+    "respPrefix": "Resp",
+    "resPrefix": "Res",
+    "responseSla": "Response SLA",
+    "resolutionSla": "Resolution SLA",
+    "met": "Met",
+    "breached": "Breached",
+    "slaBreached": "SLA Breached",
+    "targetsTitle": "SLA Targets ({priority})",
+    "responseTarget": "Response Target",
+    "resolutionTarget": "Resolution Target",
+    "targetLabel": "Target:",
+    "overdueDays": "{d}d overdue",
+    "overdueHours": "{h}h overdue",
+    "overdueMins": "{m}m overdue",
+    "leftDays": "{d}d left",
+    "leftHours": "{h}h left",
+    "leftMins": "{m}m left",
+    "priorities": {
+      "p1_critical": "Critical (P1)",
+      "p2_high": "High (P2)",
+      "p3_normal": "Normal (P3)",
+      "p4_low": "Low (P4)"
+    }
+  },
+  "chatPresence": {
+    "biomedicalEngineering": "Biomedical Engineering",
+    "triageDesk": "Triage & Dispatch Desk",
+    "unassignedQueue": "Unassigned · Queue pending",
+    "biomedicalEngineer": "Biomedical Engineer",
+    "onDutyAvailable": "On Duty · Available",
+    "onCallDispatch": "On Call · Dispatch",
+    "inMaintenanceActive": "In Maintenance · Active Task",
+    "offDutyUnavailable": "Off Duty · Unavailable",
+    "departmentStaff": "Department Clinical Staff",
+    "sysAdmin": "System Administrator",
+    "deptStaffRole": "{dept} Staff",
+    "clinicalStaff": "Clinical Staff",
+    "inactivePrefix": "Inactive · {role}",
+    "activePrefix": "Active · {role}"
   },
   "toast": {
     "created": "Ticket created successfully",

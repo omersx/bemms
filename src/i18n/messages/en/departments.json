@@ -34,6 +34,39 @@
     "engineers": "Assigned Biomedical Staff",
     "visuals": "Department Overview"
   },
+  "myDept": {
+    "title": "My Department",
+    "noDeptSubtitle": "Your department equipment and status",
+    "notAssigned": "You are not currently assigned to a department.",
+    "contactAdmin": "Contact your administrator to assign you to a department.",
+    "reportProblem": "Report Problem",
+    "stats": {
+      "totalDevices": "Total Devices",
+      "available": "Available",
+      "maintenance": "Maintenance",
+      "outOfService": "Out of Service"
+    },
+    "searchPlaceholder": "Search devices by name, asset number, location...",
+    "filters": {
+      "all": "All",
+      "available": "Available",
+      "underMaint": "Under Maint.",
+      "outOfService": "Out of Service"
+    },
+    "empty": {
+      "noMatch": "No devices match your search.",
+      "noCategory": "No devices in this category."
+    },
+    "banners": {
+      "outOfService": "OUT OF SERVICE — Do not use",
+      "underMaintenance": "UNDER MAINTENANCE"
+    },
+    "actions": {
+      "viewTicket": "View Ticket",
+      "reportProblem": "Report Problem",
+      "viewDevice": "View Device"
+    }
+  },
   "toast": {
     "created": "Department created successfully",
     "updated": "Department updated successfully",

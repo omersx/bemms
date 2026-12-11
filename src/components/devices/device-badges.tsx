@@ -30,7 +30,13 @@ const riskConfig: Record<string, { label: string; className: string }> = {
   class_iii: { label: "Class III", className: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-800" },
 }
 
-export function DeviceStatusBadge({ status }: { status?: string | null }) {
+export function DeviceStatusBadge({
+  status,
+  className,
+}: {
+  status?: string | null
+  className?: string
+}) {
   const t = useTranslations('devices')
   const tCommon = useTranslations('common')
   const config = statusConfig[status || ''] || { label: status || 'Unknown', key: '', className: 'bg-muted text-muted-foreground' }
@@ -49,7 +55,7 @@ export function DeviceStatusBadge({ status }: { status?: string | null }) {
   }
 
   return (
-    <Badge variant="outline" className={cn("font-medium", config.className)}>
+    <Badge variant="outline" className={cn("font-medium", config.className, className)}>
       {label}
     </Badge>
   )

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { FileText, MessageCircle, Clock, Layers } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 interface TicketDetailTabsProps {
   overviewNode: React.ReactNode
@@ -21,6 +22,7 @@ export function TicketDetailTabs({
   sidebarNode,
   commentCount = 0,
 }: TicketDetailTabsProps) {
+  const t = useTranslations("tickets.detailTabs")
   const [activeTab, setActiveTab] = useState<TabType>("overview")
 
   return (
@@ -39,7 +41,7 @@ export function TicketDetailTabs({
             )}
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Details</span>
+            <span className="truncate">{t("details")}</span>
           </button>
 
           <button
@@ -53,7 +55,7 @@ export function TicketDetailTabs({
             )}
           >
             <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Chat</span>
+            <span className="truncate">{t("chat")}</span>
             {commentCount > 0 && (
               <span
                 className={cn(
@@ -79,7 +81,7 @@ export function TicketDetailTabs({
             )}
           >
             <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Timeline</span>
+            <span className="truncate">{t("timeline")}</span>
           </button>
 
           <button
@@ -93,7 +95,7 @@ export function TicketDetailTabs({
             )}
           >
             <Layers className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">All</span>
+            <span className="truncate">{t("all")}</span>
           </button>
         </div>
       </div>

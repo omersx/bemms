@@ -15,6 +15,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTranslations } from 'next-intl';
 
 interface EngineerInfo {
   id: string;
@@ -41,12 +42,12 @@ interface StaffEngineerTeamViewProps {
   engineers: EngineerInfo[];
 }
 
-const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 const DUTY_STATUS_CONFIG: Record<
   string,
   {
-    label: string;
+    key: 'onDuty' | 'onCall' | 'maintenance' | 'offDuty';
     color: string;
     bgColor: string;
     borderColor: string;
@@ -54,28 +55,28 @@ const DUTY_STATUS_CONFIG: Record<
   }
 > = {
   on_duty: {
-    label: 'On Duty',
+    key: 'onDuty',
     color: 'text-green-700 dark:text-green-300',
     bgColor: 'bg-green-50 dark:bg-green-950/30',
     borderColor: 'border-green-200 dark:border-green-800',
     icon: CheckCircle,
   },
   on_call: {
-    label: 'On Call',
+    key: 'onCall',
     color: 'text-blue-700 dark:text-blue-300',
     bgColor: 'bg-blue-50 dark:bg-blue-950/30',
     borderColor: 'border-blue-200 dark:border-blue-800',
     icon: Phone,
   },
   in_maintenance: {
-    label: 'In Maintenance',
+    key: 'maintenance',
     color: 'text-amber-700 dark:text-amber-300',
     bgColor: 'bg-amber-50 dark:bg-amber-950/30',
     borderColor: 'border-amber-200 dark:border-amber-800',
     icon: Wrench,
   },
   off_duty: {
-    label: 'Off Duty',
+    key: 'offDuty',
     color: 'text-gray-500 dark:text-gray-400',
     bgColor: 'bg-gray-50 dark:bg-gray-900/30',
     borderColor: 'border-gray-200 dark:border-gray-700',
@@ -84,6 +85,7 @@ const DUTY_STATUS_CONFIG: Record<
 };
 
 export function StaffEngineerTeamView({ engineers }: StaffEngineerTeamViewProps) {
+  const t = useTranslations('team.staffTeamView');
   const [filter, setFilter] = useState<'all' | 'available'>('all');
 
   const availableEngineers = engineers.filter(
@@ -102,16 +104,16 @@ export function StaffEngineerTeamView({ engineers }: StaffEngineerTeamViewProps)
         <div className="flex items-center gap-2 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2">
           <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400" />
           <span className="text-sm font-semibold text-green-700 dark:text-green-300">
-            {availableEngineers.length} available today
+            {t('availableToday', { count: availableEngineers.length })}
           </span>
         </div>
         <span className="text-sm text-muted-foreground">
-          {engineers.length} total engineers
+          {t('totalEngineers', { count: engineers.length })}
         </span>
       </div>
 
       {/* Filter */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <button
           onClick={() => setFilter('all')}
           className={cn(
@@ -121,7 +123,7 @@ export function StaffEngineerTeamView({ engineers }: StaffEngineerTeamViewProps)
               : 'bg-card text-muted-foreground border-border hover:bg-muted'
           )}
         >
-          All ({engineers.length})
+          {t('allFilter', { count: engineers.length })}
         </button>
         <button
           onClick={() => setFilter('available')}
@@ -132,7 +134,7 @@ export function StaffEngineerTeamView({ engineers }: StaffEngineerTeamViewProps)
               : 'bg-card text-muted-foreground border-border hover:bg-muted'
           )}
         >
-          Available Now ({availableEngineers.length})
+          {t('availableNowFilter', { count: availableEngineers.length })}
         </button>
       </div>
 
@@ -140,7 +142,7 @@ export function StaffEngineerTeamView({ engineers }: StaffEngineerTeamViewProps)
       {filteredEngineers.length === 0 ? (
         <div className="text-center py-12 border rounded-lg bg-muted/20">
           <p className="text-muted-foreground text-sm">
-            No engineers are currently available.
+            {t('noAvailable')}
           </p>
         </div>
       ) : (
@@ -165,6 +167,7 @@ function EngineerCard({
   engineer: EngineerInfo;
   todayName: string;
 }) {
+  const t = useTranslations('team');
   const statusConfig = DUTY_STATUS_CONFIG[engineer.dutyStatus] || DUTY_STATUS_CONFIG.off_duty;
   const StatusIcon = statusConfig.icon;
   const initials = engineer.fullName
@@ -195,10 +198,10 @@ function EngineerCard({
           statusConfig.color
         )}
       >
-        <StatusIcon className="w-3.5 h-3.5" />
-        {statusConfig.label}
+        <StatusIcon className="w-3.5 h-3.5 shrink-0" />
+        <span>{t(`card.${statusConfig.key}`)}</span>
         {engineer.shiftHours && (
-          <span className="text-muted-foreground font-normal ml-auto">
+          <span className="text-muted-foreground font-normal ms-auto">
             {engineer.shiftHours}
           </span>
         )}
@@ -244,12 +247,12 @@ function EngineerCard({
           {engineer.extension && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Phone className="w-4 h-4 shrink-0" />
-              Ext. {engineer.extension}
+              {t('staffTeamView.extPrefix')} {engineer.extension}
             </div>
           )}
           <a
             href={`mailto:${engineer.email}`}
-            className="flex items-center gap-2 text-sm text-primary hover:underline min-h-[36px]"
+            className="flex items-center gap-2 text-sm text-primary hover:underline min-h-[36px] break-all"
           >
             <Mail className="w-4 h-4 shrink-0" />
             {engineer.email}
@@ -259,8 +262,8 @@ function EngineerCard({
         {/* Weekly Schedule Calendar */}
         <div className="mt-4">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            <Calendar className="w-3.5 h-3.5 inline mr-1" />
-            Weekly Schedule
+            <Calendar className="w-3.5 h-3.5 inline me-1" />
+            {t('staffTeamView.weeklySchedule')}
           </p>
           <div className="grid grid-cols-7 gap-1">
             {DAYS_OF_WEEK.map((day) => {
@@ -272,7 +275,7 @@ function EngineerCard({
                 <div
                   key={day}
                   className={cn(
-                    'flex flex-col items-center py-1.5 rounded-lg text-center border',
+                    'flex flex-col items-center py-1.5 rounded-lg text-center border min-w-0',
                     isToday && 'ring-2 ring-primary ring-offset-1',
                     isWorkDay
                       ? 'bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800'
@@ -283,7 +286,7 @@ function EngineerCard({
                 >
                   <span
                     className={cn(
-                      'text-[10px] font-bold leading-none',
+                      'text-[9px] sm:text-[10px] font-bold leading-none truncate w-full px-0.5',
                       isToday
                         ? 'text-primary'
                         : isWorkDay
@@ -293,7 +296,7 @@ function EngineerCard({
                         : 'text-muted-foreground'
                     )}
                   >
-                    {day}
+                    {t(`staffTeamView.days.${day}`)}
                   </span>
                   <span className="text-[10px] mt-0.5 leading-none">
                     {isWorkDay ? '✓' : isOnCallDay ? '📞' : '—'}
@@ -302,18 +305,18 @@ function EngineerCard({
               );
             })}
           </div>
-          <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center flex-wrap gap-3 mt-2 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />
-              Working
+              {t('staffTeamView.working')}
             </span>
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
-              On Call
+              {t('staffTeamView.onCall')}
             </span>
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-muted inline-block border" />
-              Off
+              {t('staffTeamView.off')}
             </span>
           </div>
         </div>
@@ -321,7 +324,7 @@ function EngineerCard({
         {/* Covered Departments */}
         <div className="mt-4">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
-            Covers Departments
+            {t('staffTeamView.coversDepartments')}
           </p>
           <div className="flex flex-wrap gap-1">
             {engineer.coveredDepartments.length > 0 ? (
@@ -336,7 +339,7 @@ function EngineerCard({
               ))
             ) : (
               <Badge variant="outline" className="text-xs text-muted-foreground border-dashed">
-                All Departments (Facility-wide)
+                {t('staffTeamView.allDepartments')}
               </Badge>
             )}
           </div>
@@ -347,20 +350,18 @@ function EngineerCard({
           engineer.activeMaintenanceCount > 0) && (
           <div className="mt-4 pt-3 border-t border-border">
             <p className="text-xs text-muted-foreground">
-              Currently handling:{' '}
+              {t('staffTeamView.currentlyHandling')}{' '}
               {engineer.activeTicketsCount > 0 && (
                 <span className="font-medium text-foreground">
-                  {engineer.activeTicketsCount} ticket
-                  {engineer.activeTicketsCount !== 1 ? 's' : ''}
+                  {t('staffTeamView.ticketsCount', { count: engineer.activeTicketsCount })}
                 </span>
               )}
               {engineer.activeTicketsCount > 0 &&
                 engineer.activeMaintenanceCount > 0 &&
-                ' and '}
+                ` ${t('staffTeamView.and')} `}
               {engineer.activeMaintenanceCount > 0 && (
                 <span className="font-medium text-foreground">
-                  {engineer.activeMaintenanceCount} maintenance task
-                  {engineer.activeMaintenanceCount !== 1 ? 's' : ''}
+                  {t('staffTeamView.tasksCount', { count: engineer.activeMaintenanceCount })}
                 </span>
               )}
             </p>

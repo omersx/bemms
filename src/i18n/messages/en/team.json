@@ -84,5 +84,32 @@
     "updated": "Engineer updated successfully",
     "deleted": "Engineer removed",
     "failed": "Operation failed"
+  },
+  "staffTeamView": {
+    "availableToday": "{count} available today",
+    "totalEngineers": "{count} total engineers",
+    "allFilter": "All ({count})",
+    "availableNowFilter": "Available Now ({count})",
+    "noAvailable": "No engineers are currently available.",
+    "weeklySchedule": "Weekly Schedule",
+    "working": "Working",
+    "onCall": "On Call",
+    "off": "Off",
+    "coversDepartments": "Covers Departments",
+    "allDepartments": "All Departments (Facility-wide)",
+    "currentlyHandling": "Currently handling:",
+    "ticketsCount": "{count} ticket(s)",
+    "tasksCount": "{count} maintenance task(s)",
+    "and": "and",
+    "extPrefix": "Ext.",
+    "days": {
+      "Sun": "Sun",
+      "Mon": "Mon",
+      "Tue": "Tue",
+      "Wed": "Wed",
+      "Thu": "Thu",
+      "Fri": "Fri",
+      "Sat": "Sat"
+    }
   }
 }

@@ -5,12 +5,14 @@ import { devices, departments, userAccessScopes, serviceTickets, hospitals } fro
 import { eq, and, inArray, ne, not, desc, sql } from 'drizzle-orm';
 import { PageHeader } from '@/components/shared/page-header';
 import { MyDepartmentView } from '@/components/departments/my-department-view';
+import { getTranslations } from 'next-intl/server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function MyDepartmentPage() {
   const session = await auth();
   if (!session?.user) redirect('/login');
+  const t = await getTranslations('departments.myDept');
 
   const user = session.user as {
     id: string;
@@ -36,15 +38,15 @@ export default async function MyDepartmentPage() {
     return (
       <div className="space-y-6 max-w-3xl mx-auto">
         <PageHeader
-          title="My Department"
-          description="Your department equipment and status"
+          title={t('title')}
+          description={t('noDeptSubtitle')}
         />
         <div className="text-center py-12">
           <p className="text-muted-foreground text-sm">
-            You are not currently assigned to a department.
+            {t('notAssigned')}
           </p>
           <p className="text-muted-foreground text-xs mt-1">
-            Contact your administrator to assign you to a department.
+            {t('contactAdmin')}
           </p>
         </div>
       </div>
@@ -131,7 +133,7 @@ export default async function MyDepartmentPage() {
   return (
     <MyDepartmentView
       department={{
-        name: dept?.name || 'My Department',
+        name: dept?.name || t('title'),
         hospitalName: (dept as any)?.hospital?.name || '',
       }}
       devices={deptDevices.map((d) => ({

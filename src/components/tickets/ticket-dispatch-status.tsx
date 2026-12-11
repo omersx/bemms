@@ -2,6 +2,7 @@
 
 import { Clock, UserCheck, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface WaitingForEngineerBannerProps {
   /** When the ticket was reported */
@@ -12,20 +13,6 @@ interface WaitingForEngineerBannerProps {
   compact?: boolean;
   className?: string;
   children?: React.ReactNode;
-}
-
-function getWaitingDuration(reportedAt: Date | string): string {
-  const now = Date.now();
-  const reported = new Date(reportedAt).getTime();
-  const diffMs = Math.max(0, now - reported);
-  const minutes = Math.floor(diffMs / (1000 * 60));
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-
-  if (days > 0) return `${days}d ${hours % 24}h`;
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
-  if (minutes > 0) return `${minutes}m`;
-  return '< 1m';
 }
 
 /**
@@ -39,7 +26,23 @@ export function WaitingForEngineerBanner({
   className,
   children,
 }: WaitingForEngineerBannerProps) {
-  const waitDuration = getWaitingDuration(reportedAt);
+  const t = useTranslations('tickets.dispatch');
+  const now = Date.now();
+  const reported = new Date(reportedAt).getTime();
+  const diffMs = Math.max(0, now - reported);
+  const minutes = Math.floor(diffMs / (1000 * 60));
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+
+  const waitDuration =
+    days > 0
+      ? t('daysShort', { d: days, h: hours % 24 })
+      : hours > 0
+      ? t('hoursShort', { h: hours, m: minutes % 60 })
+      : minutes > 0
+      ? t('minutesShort', { m: minutes })
+      : t('lessThanMin');
+
   const isCritical = reportedImpact === 'patient_care_affected';
   const isUrgent = reportedImpact === 'device_not_usable' || isCritical;
 
@@ -56,8 +59,8 @@ export function WaitingForEngineerBanner({
           className,
         )}
       >
-        <Clock className="w-3 h-3 animate-pulse" />
-        <span>Waiting for engineer · {waitDuration}</span>
+        <Clock className="w-3 h-3 animate-pulse shrink-0" />
+        <span>{t('waitingCompact', { duration: waitDuration })}</span>
       </div>
     );
   }
@@ -103,13 +106,11 @@ export function WaitingForEngineerBanner({
                   : 'text-blue-800 dark:text-blue-200',
               )}
             >
-              {isCritical
-                ? '🚨 URGENT — Waiting for engineer to accept'
-                : '⏳ Waiting for engineer to accept'}
+              {isCritical ? t('waitingUrgentTitle') : t('waitingTitle')}
             </h4>
             <p
               className={cn(
-                'text-xs mt-1',
+                'text-xs mt-1 leading-relaxed',
                 isCritical
                   ? 'text-red-700 dark:text-red-300'
                   : isUrgent
@@ -117,13 +118,13 @@ export function WaitingForEngineerBanner({
                   : 'text-blue-700 dark:text-blue-300',
               )}
             >
-              No engineer has accepted this ticket yet. Waiting for {waitDuration}.
-              {isCritical && ' This ticket affects patient care and requires immediate attention.'}
+              {t('waitingDesc', { duration: waitDuration })}
+              {isCritical && ` ${t('waitingCriticalExtra')}`}
             </p>
           </div>
         </div>
         {children && (
-          <div className="shrink-0 self-end sm:self-center pl-10 sm:pl-0">
+          <div className="shrink-0 self-end sm:self-center ps-10 sm:ps-0">
             {children}
           </div>
         )}
@@ -151,15 +152,18 @@ export function AcceptedByEngineerBanner({
   compact = false,
   className,
 }: AcceptedByEngineerBannerProps) {
+  const t = useTranslations('tickets.dispatch');
+  const locale = useLocale();
+  const dateLocaleStr = locale === 'ar' ? 'ar-EG' : undefined;
   const acceptedDate = new Date(acceptedAt);
-  const timeStr = acceptedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const dateStr = acceptedDate.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const timeStr = acceptedDate.toLocaleTimeString(dateLocaleStr, { hour: '2-digit', minute: '2-digit' });
+  const dateStr = acceptedDate.toLocaleDateString(dateLocaleStr, { month: 'short', day: 'numeric' });
 
   if (compact) {
     return (
       <div className={cn('flex items-center gap-1.5 text-xs font-medium text-green-600 dark:text-green-400', className)}>
-        <UserCheck className="w-3 h-3" />
-        <span>Accepted by {engineerName}</span>
+        <UserCheck className="w-3 h-3 shrink-0" />
+        <span>{t('acceptedCompact', { name: engineerName })}</span>
       </div>
     );
   }
@@ -172,10 +176,10 @@ export function AcceptedByEngineerBanner({
         </div>
         <div className="flex-1 min-w-0">
           <h4 className="font-semibold text-sm text-green-800 dark:text-green-200">
-            ✅ Engineer {engineerName} accepted this ticket
+            {t('acceptedTitle', { name: engineerName })}
           </h4>
-          <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-            Accepted on {dateStr} at {timeStr}. Your reported issue is being investigated.
+          <p className="text-xs text-green-700 dark:text-green-300 mt-1 leading-relaxed">
+            {t('acceptedDesc', { date: dateStr, time: timeStr })}
           </p>
         </div>
       </div>

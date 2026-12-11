@@ -1,11 +1,31 @@
+'use client';
+
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { getStaffStatus, getStaffStatusStyle } from '@/lib/utils/staff-status';
+import { useTranslations } from 'next-intl';
 
 interface StaffStatusLabelProps {
   statusCode: string;
   showIcon?: boolean;
   size?: 'sm' | 'default';
+}
+
+function useLocalizedStaffStatus(statusCode: string) {
+  const t = useTranslations('tickets');
+  const fallback = getStaffStatus(statusCode);
+  const hasKey = (suffix: 'label' | 'description') => {
+    const key = `staffStatus.${statusCode}.${suffix}`;
+    return typeof (t as any).has === 'function' && (t as any).has(key);
+  };
+
+  return {
+    ...fallback,
+    label: hasKey('label') ? t(`staffStatus.${statusCode}.label` as any) : fallback.label,
+    description: hasKey('description')
+      ? t(`staffStatus.${statusCode}.description` as any)
+      : fallback.description,
+  };
 }
 
 /**
@@ -14,7 +34,7 @@ interface StaffStatusLabelProps {
  * Used in staff dashboards, ticket lists, and ticket detail pages.
  */
 export function StaffStatusLabel({ statusCode, showIcon = true, size = 'default' }: StaffStatusLabelProps) {
-  const info = getStaffStatus(statusCode);
+  const info = useLocalizedStaffStatus(statusCode);
   const style = getStaffStatusStyle(statusCode);
 
   return (
@@ -28,7 +48,7 @@ export function StaffStatusLabel({ statusCode, showIcon = true, size = 'default'
         size === 'sm' && 'text-xs px-1.5 py-0',
       )}
     >
-      {showIcon && <span className="mr-1">{info.icon}</span>}
+      {showIcon && <span className="me-1">{info.icon}</span>}
       {info.label}
     </Badge>
   );
@@ -39,7 +59,7 @@ export function StaffStatusLabel({ statusCode, showIcon = true, size = 'default'
  * Used on ticket detail pages for staff.
  */
 export function StaffStatusBanner({ statusCode }: { statusCode: string }) {
-  const info = getStaffStatus(statusCode);
+  const info = useLocalizedStaffStatus(statusCode);
   const style = getStaffStatusStyle(statusCode);
 
   return (

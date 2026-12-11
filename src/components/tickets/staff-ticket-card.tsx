@@ -27,6 +27,11 @@ export function StaffTicketCard({ ticket }: { ticket: StaffTicketItem }) {
 
   const status = getStaffStatus(ticket.statusCode);
   const style = getStaffStatusStyle(ticket.statusCode);
+  const statusKey = `staffStatus.${ticket.statusCode}.label`;
+  const statusLabel =
+    typeof (t as any).has === 'function' && (t as any).has(statusKey)
+      ? t(statusKey as any)
+      : status.label;
   const needsResponse = ticket.statusCode === 'waiting_requester';
   const isResolved = ['resolved', 'closed'].includes(ticket.statusCode);
 
@@ -55,10 +60,10 @@ export function StaffTicketCard({ ticket }: { ticket: StaffTicketItem }) {
 
       <div className="p-4">
         {/* Title and status */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-semibold text-sm line-clamp-1">{ticket.title}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-sm line-clamp-2 sm:line-clamp-1">{ticket.title}</p>
+            <p className="text-xs text-muted-foreground mt-0.5 break-words">
               {ticket.ticketNumber}
               {ticket.deviceName && (
                 <> · {ticket.deviceName}</>
@@ -67,13 +72,13 @@ export function StaffTicketCard({ ticket }: { ticket: StaffTicketItem }) {
           </div>
           <span
             className={cn(
-              'text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap border',
+              'text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap border self-start shrink-0',
               style.bg,
               style.text,
               style.border
             )}
           >
-            {status.icon} {status.label}
+            {status.icon} {statusLabel}
           </span>
         </div>
 

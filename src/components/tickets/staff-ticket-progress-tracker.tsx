@@ -21,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { addTicketComment } from '@/lib/actions/tickets';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface StaffTicketProgressTrackerProps {
   ticket: {
@@ -60,11 +61,26 @@ export function StaffTicketProgressTracker({
   engineerContact,
 }: StaffTicketProgressTrackerProps) {
   const router = useRouter();
+  const t = useTranslations('tickets');
+  const locale = useLocale();
   const [replyText, setReplyText] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
   const [replySuccess, setReplySuccess] = useState(false);
 
-  const statusInfo = getStaffStatus(ticket.statusCode);
+  const fallbackStatusInfo = getStaffStatus(ticket.statusCode);
+  const hasStatusKey = (suffix: 'label' | 'description') => {
+    const key = `staffStatus.${ticket.statusCode}.${suffix}`;
+    return typeof (t as any).has === 'function' && (t as any).has(key);
+  };
+  const statusInfo = {
+    ...fallbackStatusInfo,
+    label: hasStatusKey('label')
+      ? t(`staffStatus.${ticket.statusCode}.label` as any)
+      : fallbackStatusInfo.label,
+    description: hasStatusKey('description')
+      ? t(`staffStatus.${ticket.statusCode}.description` as any)
+      : fallbackStatusInfo.description,
+  };
   const statusStyle = getStaffStatusStyle(ticket.statusCode);
 
   const isResolved = ['resolved', 'closed'].includes(ticket.statusCode);
@@ -73,12 +89,6 @@ export function StaffTicketProgressTracker({
 
   // Compute 5 linear steps for clinical staff
   const steps: Step[] = useMemo(() => {
-    // Stage 1: Submitted
-    // Stage 2: Reviewed
-    // Stage 3: Assigned to Engineer
-    // Stage 4: In Repair / Hold
-    // Stage 5: Resolved
-
     const code = ticket.statusCode;
 
     let s1: Step['status'] = 'complete';
@@ -122,51 +132,55 @@ export function StaffTicketProgressTracker({
       s5 = 'complete';
     }
 
+    const dateLocaleStr = locale === 'ar' ? 'ar-EG' : undefined;
+
     return [
       {
         id: '1',
-        label: '1. Submitted',
+        label: t('staffTracker.steps.submitted'),
         sublabel: ticket.reportedAt
-          ? new Date(ticket.reportedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
-          : 'Logged',
+          ? new Date(ticket.reportedAt).toLocaleDateString(dateLocaleStr, { month: 'short', day: 'numeric' })
+          : t('staffTracker.sublabels.logged'),
         status: s1,
       },
       {
         id: '2',
-        label: '2. Reviewed',
-        sublabel: 'Biomedical Triage',
+        label: t('staffTracker.steps.reviewed'),
+        sublabel: t('staffTracker.sublabels.triage'),
         status: s2,
       },
       {
         id: '3',
-        label: '3. Assigned',
+        label: t('staffTracker.steps.assigned'),
         sublabel: ticket.assignedEngineer?.fullName
           ? ticket.assignedEngineer.fullName.split(' ')[0]
-          : 'Pending engineer',
+          : t('staffTracker.sublabels.pendingEngineer'),
         status: s3,
       },
       {
         id: '4',
         label: isWaitingParts
-          ? '4. Parts On Order'
+          ? t('staffTracker.steps.partsOrder')
           : isWaitingResponse
-          ? '4. Needs Reply'
-          : '4. Being Repaired',
+          ? t('staffTracker.steps.needsReply')
+          : t('staffTracker.steps.beingRepaired'),
         sublabel: isWaitingParts
-          ? 'Waiting parts'
+          ? t('staffTracker.sublabels.waitingParts')
           : isWaitingResponse
-          ? 'Doctor reply needed'
-          : 'Active repair',
+          ? t('staffTracker.sublabels.doctorReplyNeeded')
+          : t('staffTracker.sublabels.activeRepair'),
         status: s4,
       },
       {
         id: '5',
-        label: '5. Resolved',
-        sublabel: isResolved ? 'Ready for clinical use' : 'Pending testing',
+        label: t('staffTracker.steps.resolved'),
+        sublabel: isResolved
+          ? t('staffTracker.sublabels.readyForClinical')
+          : t('staffTracker.sublabels.pendingTesting'),
         status: s5,
       },
     ];
-  }, [ticket.statusCode, ticket.reportedAt, ticket.assignedEngineer, isWaitingParts, isWaitingResponse, isResolved]);
+  }, [ticket.statusCode, ticket.reportedAt, ticket.assignedEngineer, isWaitingParts, isWaitingResponse, isResolved, locale, t]);
 
   const handleSendReply = async () => {
     if (!replyText.trim()) return;
@@ -187,10 +201,10 @@ export function StaffTicketProgressTracker({
     <div className="space-y-4">
       {/* ── Visual Stepper Bar ─────────────────────────────────────────── */}
       <div className="bg-card rounded-2xl border p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-border/60">
-          <div>
+        <div className="flex items-start sm:items-center justify-between flex-wrap gap-2 pb-3 border-b border-border/60">
+          <div className="min-w-0">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Repair Progress Tracker
+              {t('staffTracker.title')}
             </span>
             <h3 className="text-base font-bold text-foreground flex items-center gap-2 mt-0.5">
               <span>{statusInfo.icon}</span>
@@ -199,7 +213,7 @@ export function StaffTicketProgressTracker({
           </div>
           <span
             className={cn(
-              'text-xs px-2.5 py-1 rounded-full font-medium border',
+              'text-xs px-2.5 py-1 rounded-full font-medium border whitespace-normal text-start leading-snug max-w-full',
               statusStyle.bg,
               statusStyle.text,
               statusStyle.border
@@ -217,12 +231,12 @@ export function StaffTicketProgressTracker({
             const isAlert = step.status === 'alert';
 
             return (
-              <div key={step.id} className="flex flex-col items-center text-center relative group">
+              <div key={step.id} className="flex flex-col items-center text-center relative group min-w-0">
                 {/* Connecting Line between steps */}
                 {idx < steps.length - 1 && (
                   <div
                     className={cn(
-                      'hidden sm:block absolute top-3.5 left-1/2 w-full h-0.5 -z-0',
+                      'hidden sm:block absolute top-3.5 ltr:left-1/2 rtl:right-1/2 w-full h-0.5 -z-0',
                       isCompleted ? 'bg-primary' : 'bg-muted'
                     )}
                   />
@@ -248,10 +262,10 @@ export function StaffTicketProgressTracker({
                 </div>
 
                 {/* Step Label */}
-                <div className="mt-2 min-w-0 px-0.5">
+                <div className="mt-2 min-w-0 w-full px-0.5">
                   <p
                     className={cn(
-                      'text-[11px] sm:text-xs font-semibold truncate leading-tight',
+                      'text-[10px] sm:text-xs font-semibold leading-tight text-center break-words line-clamp-2 w-full',
                       (isCurrent || isAlert) && 'text-primary font-bold',
                       isCompleted && 'text-foreground',
                       step.status === 'upcoming' && 'text-muted-foreground'
@@ -275,28 +289,28 @@ export function StaffTicketProgressTracker({
       {isWaitingResponse && (
         <div className="bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex items-start gap-3">
-            <div className="p-2 bg-amber-500/10 text-amber-700 dark:text-amber-300 rounded-xl">
+            <div className="p-2 bg-amber-500/10 text-amber-700 dark:text-amber-300 rounded-xl shrink-0">
               <MessageCircle className="w-5 h-5" />
             </div>
             <div>
               <h4 className="font-bold text-sm text-amber-900 dark:text-amber-100">
-                Biomedical Engineering has asked a question
+                {t('staffTracker.needsResponseTitle')}
               </h4>
               <p className="text-xs text-amber-800 dark:text-amber-200 mt-0.5 leading-relaxed">
-                The technician needs more details from the ward staff to proceed with repairing this device. Please provide the requested answer below.
+                {t('staffTracker.needsResponseDesc')}
               </p>
             </div>
           </div>
 
           {replySuccess ? (
             <div className="p-3 bg-green-100 dark:bg-green-950 text-green-800 dark:text-green-200 rounded-xl text-xs font-medium flex items-center gap-2">
-              <CheckCircle className="w-4 h-4 text-green-600" />
-              Thank you! Your reply was sent directly to the biomedical team.
+              <CheckCircle className="w-4 h-4 text-green-600 shrink-0" />
+              <span>{t('staffTracker.replySent')}</span>
             </div>
           ) : (
             <div className="space-y-2 pt-1">
               <Textarea
-                placeholder="Type your response to the engineer here (e.g. 'Yes, the alarm was sounding every 30 seconds from pump channel 2')..."
+                placeholder={t('staffTracker.replyPlaceholder')}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 rows={2}
@@ -310,7 +324,7 @@ export function StaffTicketProgressTracker({
                   className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  {submittingReply ? 'Sending...' : 'Send Answer to Engineer'}
+                  {submittingReply ? t('staffTracker.sending') : t('staffTracker.sendAnswer')}
                 </Button>
               </div>
             </div>
@@ -321,16 +335,19 @@ export function StaffTicketProgressTracker({
       {/* 2. If Waiting for Spare Parts */}
       {isWaitingParts && (
         <div className="bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 shadow-sm flex items-start gap-3">
-          <div className="p-2 bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 rounded-xl">
+          <div className="p-2 bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 rounded-xl shrink-0">
             <Package className="w-5 h-5" />
           </div>
           <div className="space-y-1">
             <h4 className="font-bold text-sm text-amber-950 dark:text-amber-100">
-              Spare Parts On Order
+              {t('staffTracker.partsTitle')}
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Required component: <strong className="text-foreground">{ticket.waitingReason || 'Replacement part ordered from vendor'}</strong>.
-              Repair will resume as soon as the package arrives at the hospital biomedical workshop.
+              {t('staffTracker.requiredComponent')}{' '}
+              <strong className="text-foreground">
+                {ticket.waitingReason || t('staffTracker.vendorPartFallback')}
+              </strong>
+              . {t('staffTracker.partsResumeNotice')}
             </p>
           </div>
         </div>
@@ -339,29 +356,29 @@ export function StaffTicketProgressTracker({
       {/* 3. If Assigned to Engineer */}
       {ticket.assignedEngineer?.fullName && (
         <div className="bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/60 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-full bg-blue-100 dark:bg-blue-900/80 text-blue-700 dark:text-blue-300 font-bold text-sm flex items-center justify-center shrink-0">
               {ticket.assignedEngineer.fullName.substring(0, 2).toUpperCase()}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="font-bold text-sm text-foreground">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h4 className="font-bold text-sm text-foreground truncate">
                   {ticket.assignedEngineer.fullName}
                 </h4>
-                <span className="text-[10px] bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-1.5 py-0.2 rounded font-medium">
-                  Assigned Engineer
+                <span className="text-[10px] bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-1.5 py-0.5 rounded font-medium shrink-0">
+                  {t('staffTracker.assignedEngineerBadge')}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Biomedical Engineering · Handling your device repair
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t('staffTracker.assignedEngineerDesc')}
               </p>
             </div>
           </div>
 
           {/* Quick Call & Email actions */}
-          <div className="flex items-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40">
+          <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40 shrink-0">
             {(engineerContact?.extension || engineerContact?.mobileNumber || ticket.assignedEngineer.phone) && (
-              <Button asChild variant="outline" size="sm" className="h-8 text-xs gap-1.5 bg-card">
+              <Button asChild variant="outline" size="sm" className="h-8 text-xs gap-1.5 bg-card flex-1 sm:flex-initial">
                 <a
                   href={`tel:${
                     engineerContact?.mobileNumber ||
@@ -369,16 +386,20 @@ export function StaffTicketProgressTracker({
                     ticket.assignedEngineer.phone
                   }`}
                 >
-                  <Phone className="w-3.5 h-3.5 text-green-600" />
-                  <span>Call {engineerContact?.extension ? `Ext. ${engineerContact.extension}` : 'Engineer'}</span>
+                  <Phone className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                  <span>
+                    {engineerContact?.extension
+                      ? t('staffTracker.callExt', { ext: engineerContact.extension })
+                      : t('staffTracker.callEngineer')}
+                  </span>
                 </a>
               </Button>
             )}
             {ticket.assignedEngineer.email && (
-              <Button asChild variant="outline" size="sm" className="h-8 text-xs gap-1.5 bg-card">
+              <Button asChild variant="outline" size="sm" className="h-8 text-xs gap-1.5 bg-card flex-1 sm:flex-initial">
                 <a href={`mailto:${ticket.assignedEngineer.email}`}>
-                  <Mail className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Email</span>
+                  <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>{t('staffTracker.email')}</span>
                 </a>
               </Button>
             )}
@@ -389,15 +410,15 @@ export function StaffTicketProgressTracker({
       {/* 4. If Resolved */}
       {isResolved && (
         <div className="bg-green-50/70 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-2xl p-4 shadow-sm flex items-start gap-3">
-          <div className="p-2 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded-xl">
+          <div className="p-2 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded-xl shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
             <h4 className="font-bold text-sm text-green-950 dark:text-green-100">
-              Equipment Tested & Cleared for Clinical Use
+              {t('staffTracker.resolvedTitle')}
             </h4>
             <p className="text-xs text-green-800 dark:text-green-300 mt-0.5 leading-relaxed">
-              Biomedical repair work is complete. The equipment has passed functional safety testing and is safe for bedside deployment.
+              {t('staffTracker.resolvedDesc')}
             </p>
           </div>
         </div>

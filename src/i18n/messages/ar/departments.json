@@ -34,6 +34,39 @@
     "engineers": "الفريق الهندسي المكلّف",
     "visuals": "نظرة تفاعلية على القسم"
   },
+  "myDept": {
+    "title": "قسمي الطبي",
+    "noDeptSubtitle": "أجهزة قسمك الطبي وحالتها التشغيلية",
+    "notAssigned": "لست معيناً حالياً على أي قسم طبي.",
+    "contactAdmin": "تواصل مع مسؤول النظام لتعيينك إلى قسمك.",
+    "reportProblem": "إبلاغ عن عطل",
+    "stats": {
+      "totalDevices": "إجمالي الأجهزة",
+      "available": "متاحة للعمل",
+      "maintenance": "تحت الصيانة",
+      "outOfService": "خارج الخدمة"
+    },
+    "searchPlaceholder": "ابحث باسم الجهاز، رقم الأصل، أو الموقع...",
+    "filters": {
+      "all": "الكل",
+      "available": "متاحة",
+      "underMaint": "تحت الصيانة",
+      "outOfService": "خارج الخدمة"
+    },
+    "empty": {
+      "noMatch": "لا توجد أجهزة مطابقة لبحثك.",
+      "noCategory": "لا توجد أجهزة في هذا التصنيف."
+    },
+    "banners": {
+      "outOfService": "خارج الخدمة — يُمنع الاستخدام",
+      "underMaintenance": "قيد الصيانة الهندسية"
+    },
+    "actions": {
+      "viewTicket": "عرض التذكرة",
+      "reportProblem": "إبلاغ عن عطل",
+      "viewDevice": "عرض الجهاز"
+    }
+  },
   "toast": {
     "created": "تمت إضافة القسم بنجاح",
     "updated": "تم تحديث بيانات القسم بنجاح",

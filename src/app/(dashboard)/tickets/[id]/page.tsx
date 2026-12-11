@@ -164,7 +164,7 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
                     {t('detail.requiredPart')}
                   </span>
                   <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    {ticket.waitingReason || "Spare parts ordered"}
+                    {ticket.waitingReason || t('detail.sparePartsFallback')}
                   </p>
                 </div>
 
@@ -260,8 +260,8 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
                     </CardTitle>
                   </div>
                   {ticket.finalDeviceStatusCode && (
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="text-muted-foreground">Final Device Status:</span>
+                    <div className="flex items-center gap-1.5 text-xs flex-wrap">
+                      <span className="text-muted-foreground">{t('detail.finalDeviceStatus')}</span>
                       <DeviceStatusBadge status={ticket.finalDeviceStatusCode} />
                     </div>
                   )}
@@ -270,28 +270,28 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
               <CardContent className="p-3.5 sm:p-4 pt-3 space-y-2.5">
                 {isConflict && (
                   <div className="rounded-lg bg-amber-100/80 dark:bg-amber-900/40 p-2.5 text-xs text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800">
-                    ⚠️ <strong>Workflow Notice:</strong> Ticket marked resolved, but device is <em>Under Repair</em>. Click <strong>Resume Work</strong> to track repair.
+                    ⚠️ <strong>{t('detail.workflowNotice')}</strong> {t('detail.workflowConflictDesc')}
                   </div>
                 )}
                 {isOutOfService && (
                   <div className="rounded-lg bg-rose-100/80 dark:bg-rose-950/60 p-2.5 text-xs text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-800">
-                    🚫 <strong>Non-Clinical Disposition:</strong> Flagged out of clinical service and barred from patient use.
+                    🚫 <strong>{t('detail.nonClinicalDisposition')}</strong> {t('detail.nonClinicalDesc')}
                   </div>
                 )}
                 {isAwaitingRelease && (
                   <div className="rounded-lg bg-purple-100/80 dark:bg-purple-950/60 p-2.5 text-xs text-purple-900 dark:text-purple-200 border border-purple-300 dark:border-purple-800">
-                    ⏳ <strong>QA Release Required:</strong> Must be inspected and released by Biomedical QA before deployment.
+                    ⏳ <strong>{t('detail.qaReleaseRequired')}</strong> {t('detail.qaReleaseDesc')}
                   </div>
                 )}
                 {isStandby && (
                   <div className="rounded-lg bg-blue-100/80 dark:bg-blue-950/60 p-2.5 text-xs text-blue-900 dark:text-blue-200 border border-blue-300 dark:border-blue-800">
-                    💤 <strong>Reserve Pool:</strong> Unit operational and stored as backup inventory.
+                    💤 <strong>{t('detail.reservePool')}</strong> {t('detail.reservePoolDesc')}
                   </div>
                 )}
                 {isLimited && ticket.device?.statusLimitationsNote && (
                   <div className="rounded-lg bg-amber-100/90 dark:bg-amber-950/60 p-2.5 text-xs text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-800 space-y-1">
                     <span className="font-semibold block uppercase tracking-wider text-[11px] text-amber-800 dark:text-amber-300">
-                      Clinical Limitations:
+                      {t('detail.clinicalLimitations')}
                     </span>
                     <p className="font-medium">{ticket.device.statusLimitationsNote}</p>
                   </div>
@@ -299,8 +299,15 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
                 <p className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">{ticket.resolutionSummary}</p>
                 {ticket.resolvedAt && (
                   <p className="text-[11px] text-muted-foreground pt-2 border-t border-border/50">
-                    Resolved {new Date(ticket.resolvedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                    {(ticket as any).resolvedByUser?.fullName ? ` by ${(ticket as any).resolvedByUser.fullName}` : ''}
+                    {t('detail.resolvedAtLabel', {
+                      date: new Date(ticket.resolvedAt).toLocaleString(
+                        locale === 'ar' ? 'ar-EG' : undefined,
+                        { dateStyle: 'medium', timeStyle: 'short' }
+                      ),
+                    })}
+                    {(ticket as any).resolvedByUser?.fullName
+                      ? ` ${t('detail.resolvedByLabel', { name: (ticket as any).resolvedByUser.fullName })}`
+                      : ''}
                   </p>
                 )}
               </CardContent>
@@ -324,54 +331,54 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
   )
 
   // ── Determine Chat Counterpart & Availability Status ────────────────────────
-  let counterpartName = "Biomedical Engineering"
-  let counterpartRole = "Biomedical Engineer"
+  let counterpartName = t('chatPresence.biomedicalEngineering')
+  let counterpartRole = t('chatPresence.biomedicalEngineer')
   let contactAvailability: {
     isOnline: boolean
     statusText: string
     variant: "online" | "on_call" | "in_maintenance" | "offline" | "unassigned"
   } = {
     isOnline: true,
-    statusText: "Active",
+    statusText: tCommon('status.active'),
     variant: "online",
   }
 
   if (isStaffOnly) {
     // Clinical staff viewing the ticket -> chatting with assigned engineer
     if (!ticket.assignedEngineerUserId) {
-      counterpartName = "Biomedical Engineering"
-      counterpartRole = "Triage & Dispatch Desk"
+      counterpartName = t('chatPresence.biomedicalEngineering')
+      counterpartRole = t('chatPresence.triageDesk')
       contactAvailability = {
         isOnline: false,
-        statusText: "Unassigned · Queue pending",
+        statusText: t('chatPresence.unassignedQueue'),
         variant: "unassigned",
       }
     } else {
-      counterpartName = (ticket as any).assignedEngineer?.fullName || "Biomedical Engineer"
-      counterpartRole = engineerProfile?.jobTitle || "Biomedical Engineer"
+      counterpartName = (ticket as any).assignedEngineer?.fullName || t('chatPresence.biomedicalEngineer')
+      counterpartRole = engineerProfile?.jobTitle || t('chatPresence.biomedicalEngineer')
       const duty = engineerProfile?.dutyStatus || "on_duty"
       if (duty === "on_duty") {
         contactAvailability = {
           isOnline: true,
-          statusText: "On Duty · Available",
+          statusText: t('chatPresence.onDutyAvailable'),
           variant: "online",
         }
       } else if (duty === "on_call") {
         contactAvailability = {
           isOnline: true,
-          statusText: "On Call · Dispatch",
+          statusText: t('chatPresence.onCallDispatch'),
           variant: "on_call",
         }
       } else if (duty === "in_maintenance") {
         contactAvailability = {
           isOnline: true,
-          statusText: "In Maintenance · Active Task",
+          statusText: t('chatPresence.inMaintenanceActive'),
           variant: "in_maintenance",
         }
       } else if (duty === "off_duty") {
         contactAvailability = {
           isOnline: false,
-          statusText: "Off Duty · Unavailable",
+          statusText: t('chatPresence.offDutyUnavailable'),
           variant: "offline",
         }
       }
@@ -379,29 +386,29 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
   } else {
     // Biomedical Engineer or Administrator viewing ticket -> chatting with reporter
     const reporter = (ticket as any).reportedByUser
-    counterpartName = reporter?.fullName || ticket.requesterContactName || "Department Clinical Staff"
+    counterpartName = reporter?.fullName || ticket.requesterContactName || t('chatPresence.departmentStaff')
 
     // Derive accurate counterpart role
     if (reporter?.jobTitle) {
       counterpartRole = reporter.jobTitle
     } else if (reporter?.fullName?.toLowerCase().includes("admin")) {
-      counterpartRole = "System Administrator"
+      counterpartRole = t('chatPresence.sysAdmin')
     } else if ((ticket as any).department?.name) {
-      counterpartRole = `${(ticket as any).department.name} Staff`
+      counterpartRole = t('chatPresence.deptStaffRole', { dept: (ticket as any).department.name })
     } else {
-      counterpartRole = "Clinical Staff"
+      counterpartRole = t('chatPresence.clinicalStaff')
     }
 
     if (reporter?.accountStatus === "suspended" || reporter?.accountStatus === "deactivated") {
       contactAvailability = {
         isOnline: false,
-        statusText: `Inactive · ${counterpartRole}`,
+        statusText: t('chatPresence.inactivePrefix', { role: counterpartRole }),
         variant: "offline",
       }
     } else {
       contactAvailability = {
         isOnline: true,
-        statusText: `Active · ${counterpartRole}`,
+        statusText: t('chatPresence.activePrefix', { role: counterpartRole }),
         variant: "online",
       }
     }
@@ -427,7 +434,7 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
   const timelineContent = (
     <Card className="shadow-xs border-border">
       <CardHeader className="p-3.5 sm:p-5 pb-2 sm:pb-3">
-        <CardTitle className="text-sm sm:text-base font-semibold">Timeline</CardTitle>
+        <CardTitle className="text-sm sm:text-base font-semibold">{t('detail.timeline')}</CardTitle>
       </CardHeader>
       <CardContent className="p-3.5 sm:p-5 pt-0">
         <TicketTimeline entries={visibleTimeline as any} />
@@ -439,35 +446,35 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
   const sidebarContent = (
     <>
       <Card className="hidden md:block shadow-xs border-border">
-        <CardHeader><CardTitle>Context</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t('detail.contextTitle')}</CardTitle></CardHeader>
         <CardContent className="space-y-4 text-sm">
           <div className="space-y-2">
-            <h4 className="font-semibold flex items-center gap-2"><Monitor className="w-4 h-4" /> Device</h4>
+            <h4 className="font-semibold flex items-center gap-2"><Monitor className="w-4 h-4" /> {t('detail.deviceLabel')}</h4>
             {ticket.device ? (
-              <div className="pl-6 space-y-1">
+              <div className="ps-6 space-y-1">
                 <Link href={`/devices/${ticket.deviceId}`} className="text-primary hover:underline font-medium block">
                   {ticket.device.name}
                 </Link>
-                <p className="text-muted-foreground">Asset: {ticket.device.assetNumber}</p>
+                <p className="text-muted-foreground">{t('detail.assetPrefix')} {ticket.device.assetNumber}</p>
               </div>
             ) : (
-              <p className="pl-6 text-muted-foreground">No device linked.</p>
+              <p className="ps-6 text-muted-foreground">{t('detail.noDeviceLinked')}</p>
             )}
           </div>
 
           <div className="space-y-2 pt-2 border-t">
-            <h4 className="font-semibold flex items-center gap-2"><MapPin className="w-4 h-4" /> Location</h4>
-            <div className="pl-6 space-y-1">
+            <h4 className="font-semibold flex items-center gap-2"><MapPin className="w-4 h-4" /> {t('detail.locationLabel')}</h4>
+            <div className="ps-6 space-y-1">
               <p>{(ticket as any).hospital?.name}</p>
               <p>{(ticket as any).department?.name}</p>
-              <p className="text-muted-foreground">{ticket.reportedLocationCorrection || (ticket as any).location?.name || "No specific room"}</p>
+              <p className="text-muted-foreground">{ticket.reportedLocationCorrection || (ticket as any).location?.name || t('detail.noSpecificRoom')}</p>
             </div>
           </div>
 
           <div className="space-y-2 pt-2 border-t">
             <h4 className="font-semibold flex items-center gap-2">
               <UserIcon className="w-4 h-4 text-primary" />
-              Reported By
+              {t('detail.reportedBy')}
             </h4>
             <TicketReporterProfile
               reporter={{
@@ -522,7 +529,7 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
               </div>
               <div>
                 <p className="font-semibold text-sm">{(ticket as any).assignedEngineer?.fullName}</p>
-                <p className="text-xs text-muted-foreground">Biomedical Engineer</p>
+                <p className="text-xs text-muted-foreground">{t('detail.biomedicalEngineer')}</p>
               </div>
             </div>
           </CardContent>
@@ -607,7 +614,7 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
       )}
       {ticket.acceptedAt && ticket.assignedEngineer && isStaffOnly && (
         <AcceptedByEngineerBanner
-          engineerName={(ticket as any).assignedEngineer as any ? (ticket.assignedEngineer as any).fullName || 'Biomedical Engineer' : 'Biomedical Engineer'}
+          engineerName={(ticket as any).assignedEngineer as any ? (ticket.assignedEngineer as any).fullName || t('detail.biomedicalEngineer') : t('detail.biomedicalEngineer')}
           acceptedAt={ticket.acceptedAt}
         />
       )}
@@ -625,7 +632,7 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
                   </span>
                   {ticket.device?.assetNumber && (
                     <span className="text-muted-foreground font-mono text-[11px]">
-                      Asset: {ticket.device.assetNumber}
+                      {t('detail.assetPrefix')} {ticket.device.assetNumber}
                     </span>
                   )}
                 </div>
@@ -645,10 +652,10 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
                 <MapPin className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <span className="font-medium text-foreground block truncate">
-                    {(ticket as any).department?.name || "Department"} · {(ticket as any).hospital?.name || "Hospital"}
+                    {(ticket as any).department?.name || t('detail.defaultDepartment')} · {(ticket as any).hospital?.name || t('detail.defaultHospital')}
                   </span>
                   <span className="text-muted-foreground block text-[11px] truncate">
-                    {ticket.reportedLocationCorrection || (ticket as any).location?.name || "No specific room"}
+                    {ticket.reportedLocationCorrection || (ticket as any).location?.name || t('detail.noSpecificRoom')}
                   </span>
                 </div>
               </div>
@@ -668,14 +675,17 @@ async function TicketDetailContent({ ticketId }: { ticketId: string }) {
               <div className="flex items-center gap-1.5 min-w-0">
                 <UserIcon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span className="truncate">
-                  By <strong className="text-foreground">{(ticket as any).reportedByUser?.fullName || ticket.requesterContactName || "Staff"}</strong>
+                  {t('detail.reportedByPrefix')}{' '}
+                  <strong className="text-foreground">
+                    {(ticket as any).reportedByUser?.fullName || ticket.requesterContactName || t('detail.staffFallback')}
+                  </strong>
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Clock className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span>
                   {ticket.assignedEngineerUserId ? (
-                    <strong className="text-foreground">{(ticket as any).assignedEngineer?.fullName || "Assigned"}</strong>
+                    <strong className="text-foreground">{(ticket as any).assignedEngineer?.fullName || t('status.assigned')}</strong>
                   ) : (
                     <span className="italic">{t('detail.unassigned')}</span>
                   )}

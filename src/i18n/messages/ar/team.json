@@ -84,5 +84,32 @@
     "updated": "تم تحديث بيانات المهندس بنجاح",
     "deleted": "تم حذف حساب المهندس",
     "failed": "فشلت العملية"
+  },
+  "staffTeamView": {
+    "availableToday": "{count} متاح اليوم",
+    "totalEngineers": "إجمالي المهندسين: {count}",
+    "allFilter": "الكل ({count})",
+    "availableNowFilter": "المتاحون الآن ({count})",
+    "noAvailable": "لا يوجد مهندسون متاحون حالياً.",
+    "weeklySchedule": "جدول المناوبات الأسبوعي",
+    "working": "دوام رسمي",
+    "onCall": "استدعاء طارئ",
+    "off": "إجازة",
+    "coversDepartments": "الأقسام المغطاة",
+    "allDepartments": "جميع الأقسام (على مستوى المستشفى)",
+    "currentlyHandling": "يتابع حالياً:",
+    "ticketsCount": "{count} تذكرة",
+    "tasksCount": "{count} مهمة صيانة",
+    "and": "و",
+    "extPrefix": "تحويلة",
+    "days": {
+      "Sun": "أحد",
+      "Mon": "إثنين",
+      "Tue": "ثلاثاء",
+      "Wed": "أربعاء",
+      "Thu": "خميس",
+      "Fri": "جمعة",
+      "Sat": "سبت"
+    }
   }
 }

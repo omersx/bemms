@@ -90,7 +90,31 @@
     "noTicketsReported": "لا توجد بلاغات مسجلة",
     "noTicketsDesc": "هذا الجهاز الطبي لا توجد له أي بلاغات أعطال أو تذاكر صيانة مسجلة حالياً.",
     "reportFirstTicket": "تقديم أول بلاغ عطل",
-    "viewDetails": "عرض التفاصيل"
+    "viewDetails": "عرض التفاصيل",
+    "finalDeviceStatus": "الحالة النهائية للجهاز:",
+    "clinicalLimitations": "القيود التشغيلية والسريرية:",
+    "workflowNotice": "تنبيه سير العمل:",
+    "workflowConflictDesc": "تم تسجيل التذكرة كمحلولة، لكن الجهاز لا يزال قيد الإصلاح. اضغط استئناف العمل لمتابعة الإصلاح.",
+    "nonClinicalDisposition": "إجراء غير سريري:",
+    "nonClinicalDesc": "تم استبعاد الجهاز من الخدمة السريرية ومُنع استخدامه مع المرضى.",
+    "qaReleaseRequired": "يلزم اعتماد الجودة الفنية:",
+    "qaReleaseDesc": "يجب فحص الجهاز وإطلاقه من قسم ضمان الجودة الهندسية قبل التشغيل.",
+    "reservePool": "المخزون الاحتياطي:",
+    "reservePoolDesc": "الجهاز سليم ومحفوظ ضمن الاحتياط التشغيلي.",
+    "resolvedAtLabel": "تم الحل في {date}",
+    "resolvedByLabel": "بواسطة {name}",
+    "contextTitle": "سياق ومعلومات التذكرة",
+    "deviceLabel": "الجهاز الطبي",
+    "assetPrefix": "رقم الأصل:",
+    "noDeviceLinked": "لا يوجد جهاز مرتبط.",
+    "locationLabel": "الموقع",
+    "noSpecificRoom": "بدون غرفة محددة",
+    "defaultDepartment": "القسم",
+    "defaultHospital": "المستشفى",
+    "reportedByPrefix": "بواسطة",
+    "staffFallback": "طاقم القسم",
+    "biomedicalEngineer": "مهندس أجهزة طبية",
+    "sparePartsFallback": "تم طلب قطع الغيار"
   },
   "categories": {
     "power_issue": "مشكلة في إمداد الطاقة",
@@ -184,6 +208,160 @@
     "noActive": "لا توجد بلاغات أعطال قيد التنفيذ حالياً.",
     "noReported": "لم تقم بالإبلاغ عن أي أعطال في الأجهزة بعد.",
     "scanQrHint": "امسح رمز QR الخاص بالجهاز أو انقر على \"الإبلاغ عن عطل\" لتقديم بلاغ جديد."
+  },
+  "staffStatus": {
+    "new": {
+      "label": "تم الإرسال",
+      "description": "تم إرسال بلاغك إلى قسم الهندسة الطبية."
+    },
+    "acknowledged": {
+      "label": "تمت المراجعة",
+      "description": "تمت مراجعة بلاغك من قِبل فريق الهندسة الطبية."
+    },
+    "in_triage": {
+      "label": "قيد الفحص والفرز",
+      "description": "يقوم فريق الهندسة الطبية بمراجعة بلاغك وتوجيهه."
+    },
+    "assigned": {
+      "label": "تم التكليف الهندسي",
+      "description": "تم إسناد المهمة إلى مهندس مختص لمتابعتها."
+    },
+    "in_progress": {
+      "label": "قيد الإصلاح",
+      "description": "يعمل المهندس الطبي حالياً على فحص وإصلاح هذا الجهاز."
+    },
+    "waiting_parts_vendor": {
+      "label": "بانتظار قطع الغيار",
+      "description": "الإصلاح متوقف مؤقتاً لحين وصول قطع الغيار المطلوبة."
+    },
+    "waiting_requester": {
+      "label": "مطلوب ردك",
+      "description": "يحتاج فريق الهندسة الطبية إلى معلومات إضافية منك."
+    },
+    "resolved": {
+      "label": "تم الحل",
+      "description": "تم إصلاح العطل وإغلاق المشكلة بنجاح."
+    },
+    "closed": {
+      "label": "مغلق",
+      "description": "تم إغلاق هذه التذكرة نهائياً."
+    },
+    "cancelled": {
+      "label": "ملغى",
+      "description": "تم إلغاء هذه التذكرة."
+    },
+    "reopened": {
+      "label": "أعيد فتحه",
+      "description": "تمت إعادة فتح هذه التذكرة واستئناف العمل."
+    }
+  },
+  "staffTracker": {
+    "title": "مؤشر متابعة الإصلاح",
+    "steps": {
+      "submitted": "الإرسال",
+      "reviewed": "المراجعة",
+      "assigned": "التكليف",
+      "partsOrder": "قطع غيار",
+      "needsReply": "بانتظار رد",
+      "beingRepaired": "الإصلاح",
+      "resolved": "تم الحل"
+    },
+    "sublabels": {
+      "logged": "مسجل",
+      "triage": "فرز هندسي",
+      "pendingEngineer": "بانتظار مهندس",
+      "waitingParts": "بانتظار القطع",
+      "doctorReplyNeeded": "مطلوب رد",
+      "activeRepair": "إصلاح جارٍ",
+      "readyForClinical": "جاهز للعمل السريري",
+      "pendingTesting": "بانتظار الاختبار"
+    },
+    "needsResponseTitle": "لدى الهندسة الطبية استفسار",
+    "needsResponseDesc": "يحتاج المهندس إلى تفاصيل إضافية من كادر القسم لمواصلة إصلاح الجهاز. يرجى تزويدنا بالإجابة أدناه.",
+    "replySent": "شكراً لك! تم إرسال ردك مباشرة إلى فريق الهندسة الطبية.",
+    "replyPlaceholder": "اكتب ردك وتوضيحك للمهندس هنا...",
+    "sending": "جاري الإرسال...",
+    "sendAnswer": "إرسال الرد للمهندس",
+    "partsTitle": "قطع الغيار قيد التوريد",
+    "requiredComponent": "القطعة المطلوبة:",
+    "vendorPartFallback": "تم طلب قطعة بديلة من المورد",
+    "partsResumeNotice": "سيُستأنف الإصلاح فور وصول الشحنة إلى ورشة الهندسة الطبية بالمستشفى.",
+    "assignedEngineerBadge": "المهندس المكلف",
+    "assignedEngineerDesc": "الهندسة الطبية · يتولى إصلاح جهازك",
+    "callExt": "اتصال تحويلة {ext}",
+    "callEngineer": "اتصال بالمهندس",
+    "email": "بريد إلكتروني",
+    "resolvedTitle": "تم اختبار الجهاز واعتماده للاستخدام السريري",
+    "resolvedDesc": "اكتملت أعمال الإصلاح الهندسي، واجتاز الجهاز اختبارات السلامة والأداء وأصبح آمناً للاستخدام."
+  },
+  "dispatch": {
+    "waitingCompact": "بانتظار المهندس · {duration}",
+    "waitingUrgentTitle": "🚨 عاجل — بانتظار قبول المهندس",
+    "waitingTitle": "⏳ بانتظار قبول المهندس",
+    "waitingDesc": "لم يقبل أي مهندس هذه التذكرة بعد. مدة الانتظار: {duration}.",
+    "waitingCriticalExtra": "تؤثر هذه المشكلة على رعاية المرضى وتتطلب تدخلاً فورياً.",
+    "acceptedCompact": "قبلها {name}",
+    "acceptedTitle": "✅ قبل المهندس {name} هذه التذكرة",
+    "acceptedDesc": "تم القبول في {date} الساعة {time}. يجري الآن فحص العطل المُبلغ عنه.",
+    "lessThanMin": "أقل من دقيقة",
+    "daysShort": "{d}ي {h}س",
+    "hoursShort": "{h}س {m}د",
+    "minutesShort": "{m}د"
+  },
+  "timeDisplay": {
+    "justNow": "أُبلغ الآن ({time})",
+    "minutesAgo": "أُبلغ منذ {minutes} د ({time})",
+    "hoursAgo": "أُبلغ منذ {hours} س ({time})",
+    "yesterday": "أُبلغ أمس الساعة {time}",
+    "onDate": "أُبلغ في {date} الساعة {time}",
+    "recently": "أُبلغ حديثاً"
+  },
+  "detailTabs": {
+    "details": "التفاصيل",
+    "chat": "المحادثة",
+    "timeline": "المسار",
+    "all": "الكل"
+  },
+  "sla": {
+    "respPrefix": "الاستجابة",
+    "resPrefix": "الحل",
+    "responseSla": "هدف زمن الاستجابة",
+    "resolutionSla": "هدف زمن الحل",
+    "met": "تم الالتزام",
+    "breached": "تجاوز المهلة",
+    "slaBreached": "تجاوز SLA",
+    "targetsTitle": "أهداف مستوى الخدمة ({priority})",
+    "responseTarget": "هدف الاستجابة",
+    "resolutionTarget": "هدف الحل",
+    "targetLabel": "المستهدف:",
+    "overdueDays": "متأخر {d} يوم",
+    "overdueHours": "متأخر {h} س",
+    "overdueMins": "متأخر {m} د",
+    "leftDays": "متبقي {d} يوم",
+    "leftHours": "متبقي {h} س",
+    "leftMins": "متبقي {m} د",
+    "priorities": {
+      "p1_critical": "حرج (P1)",
+      "p2_high": "عالي (P2)",
+      "p3_normal": "عادي (P3)",
+      "p4_low": "منخفض (P4)"
+    }
+  },
+  "chatPresence": {
+    "biomedicalEngineering": "قسم الهندسة الطبية",
+    "triageDesk": "مكتب الاستقبال والفرز الهندسي",
+    "unassignedQueue": "غير معيّن · بالانتظار",
+    "biomedicalEngineer": "مهندس أجهزة طبية",
+    "onDutyAvailable": "على رأس العمل · متاح",
+    "onCallDispatch": "تحت الاستدعاء · مناوب",
+    "inMaintenanceActive": "في مهمة صيانة نشطة",
+    "offDutyUnavailable": "خارج الوردية · غير متاح",
+    "departmentStaff": "الكادر السريري للقسم",
+    "sysAdmin": "مدير النظام",
+    "deptStaffRole": "كادر {dept}",
+    "clinicalStaff": "كادر سريري",
+    "inactivePrefix": "غير نشط · {role}",
+    "activePrefix": "نشط · {role}"
   },
   "toast": {
     "created": "تم إنشاء التذكرة بنجاح",
