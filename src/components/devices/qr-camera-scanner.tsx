@@ -268,7 +268,7 @@ export function QrCameraScanner() {
       setIsTorchOn(nextTorchState)
     } catch (err) {
       console.error("Torch error:", err)
-      toast.error("Could not toggle flashlight on this device")
+      toast.error(isArabic ? "تعذر تشغيل أو إيقاف الفلاش على هذا الجهاز" : "Could not toggle flashlight on this device")
     }
   }
 
@@ -294,7 +294,7 @@ export function QrCameraScanner() {
       handleScanSuccessRef.current(decodedText)
     } catch (err: any) {
       console.error("File scan error:", err)
-      toast.error("No QR code detected in this photo. Please try a clearer image.")
+      toast.error(isArabic ? "لم يتم العثور على رمز QR في هذه الصورة. يرجى تجربة صورة أوضح." : "No QR code detected in this photo. Please try a clearer image.")
     } finally {
       setIsProcessingFile(false)
       if (event.target) {
@@ -359,7 +359,7 @@ export function QrCameraScanner() {
               {/* Top status badge */}
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-background/85 backdrop-blur-md text-xs font-medium text-foreground border shadow-sm">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Align QR within frame
+                {isArabic ? "قم بمحاذاة رمز QR داخل الإطار" : "Align QR within frame"}
               </div>
 
               {/* Target Reticle with 4 Corner Brackets */}
@@ -379,7 +379,7 @@ export function QrCameraScanner() {
 
               {/* Bottom hint */}
               <p className="text-[11px] text-white/90 bg-black/60 backdrop-blur-sm px-2.5 py-1 rounded-md font-medium text-center">
-                BEMMS Auto-Focus Active
+                {isArabic ? "التركيز التلقائي لـ BEMMS مفعّل" : "BEMMS Auto-Focus Active"}
               </p>
             </div>
           </>

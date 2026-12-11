@@ -8,9 +8,11 @@ import { Camera, Search, QrCode } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { QrCameraScanner } from "@/components/devices/qr-camera-scanner"
+import { useTranslations } from "next-intl"
 
 export default function ScanPage() {
   const router = useRouter()
+  const t = useTranslations("devices.scanPage")
   const [manualInput, setManualInput] = useState("")
 
   const handleManualSearch = (e: React.FormEvent) => {
@@ -29,15 +31,15 @@ export default function ScanPage() {
   return (
     <div className="space-y-6 max-w-lg mx-auto">
       <PageHeader
-        title="Scan Device QR"
-        description="Scan a QR code or enter an asset number to find a device"
+        title={t("title")}
+        description={t("subtitle")}
       />
 
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <Camera className="w-5 h-5 text-primary" />
-            Live Camera Scanner
+            {t("liveScanner")}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -49,7 +51,7 @@ export default function ScanPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Search className="w-5 h-5" />
-            Manual Lookup
+            {t("manualLookup")}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -57,12 +59,12 @@ export default function ScanPage() {
             <Input
               value={manualInput}
               onChange={(e) => setManualInput(e.target.value)}
-              placeholder="Enter asset number or QR reference (dv_xxx)..."
+              placeholder={t("manualPlaceholder")}
               className="flex-1"
             />
             <Button type="submit">
-              <Search className="w-4 h-4 mr-2" />
-              Find
+              <Search className="w-4 h-4 me-2" />
+              {t("findButton")}
             </Button>
           </form>
         </CardContent>

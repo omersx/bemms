@@ -111,7 +111,37 @@
     "noCamera": "Camera not available",
     "scanning": "Scanning...",
     "deviceNotFound": "Device not found",
-    "miniQr": "Device QR"
+    "miniQr": "Device QR",
+    "pageTitle": "QR Code: {name}",
+    "pageDescription": "{internalCode} — Asset #{assetNumber}",
+    "backToDevice": "Back to Device",
+    "alignFrame": "Align QR within frame",
+    "autoFocusActive": "BEMMS Auto-Focus Active",
+    "torchError": "Could not toggle flashlight on this device",
+    "noQrInPhoto": "No QR code detected in this photo. Please try a clearer image."
+  },
+  "scanPage": {
+    "title": "Scan Device QR",
+    "subtitle": "Scan a QR code or enter an asset number to find a device",
+    "liveScanner": "Live Camera Scanner",
+    "manualLookup": "Manual Lookup",
+    "manualPlaceholder": "Enter asset number or QR reference (dv_xxx)...",
+    "findButton": "Find"
+  },
+  "scanResult": {
+    "backToScanner": "Back to Scanner",
+    "defaultHospital": "Hospital",
+    "location": "Location",
+    "generalArea": "General Area",
+    "reportProblem": "Report a Problem / Request Maintenance",
+    "viewFullProfile": "View Full Device Profile & History",
+    "activeTicketsTitle": "Active Service Ticket in Progress ({count})",
+    "trackTicket": "Track this ticket & add updates",
+    "notRecognizedTitle": "QR Code Not Recognized",
+    "revokedDesc": "This QR label has been revoked or replaced with a new label. Please check the current label affixed to the device.",
+    "unknownDesc": "The scanned QR code is not associated with any active device in the BEMMS registry.",
+    "scanAnother": "Scan Another",
+    "browseInventory": "Browse Device Inventory"
   },
   "transfer": {
     "title": "Transfer Device",

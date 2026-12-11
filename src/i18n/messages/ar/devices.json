@@ -111,7 +111,37 @@
     "noCamera": "الكاميرا غير متاحة",
     "scanning": "جاري المسح...",
     "deviceNotFound": "لم يتم العثور على الجهاز",
-    "miniQr": "QR الجهاز"
+    "miniQr": "QR الجهاز",
+    "pageTitle": "رمز QR: {name}",
+    "pageDescription": "{internalCode} — رقم الأصل #{assetNumber}",
+    "backToDevice": "العودة إلى ملف الجهاز",
+    "alignFrame": "قم بمحاذاة رمز QR داخل الإطار",
+    "autoFocusActive": "التركيز التلقائي لـ BEMMS مفعّل",
+    "torchError": "تعذر تشغيل أو إيقاف الفلاش على هذا الجهاز",
+    "noQrInPhoto": "لم يتم العثور على رمز QR في هذه الصورة. يرجى تجربة صورة أوضح."
+  },
+  "scanPage": {
+    "title": "مسح رمز QR للجهاز",
+    "subtitle": "امسح رمز QR أو أدخل رقم الأصل للوصول السريع إلى ملف الجهاز",
+    "liveScanner": "ماسح الكاميرا المباشر",
+    "manualLookup": "البحث اليدوي",
+    "manualPlaceholder": "أدخل رقم الأصل أو مرجع رمز QR (dv_xxx)...",
+    "findButton": "بحث"
+  },
+  "scanResult": {
+    "backToScanner": "العودة إلى الماسح",
+    "defaultHospital": "المستشفى",
+    "location": "الموقع",
+    "generalArea": "منطقة عامة",
+    "reportProblem": "الإبلاغ عن عطل / طلب صيانة",
+    "viewFullProfile": "عرض ملف الجهاز الكامل والسجل",
+    "activeTicketsTitle": "تذاكر خدمة وصيانة نشطة قيد التنفيذ ({count})",
+    "trackTicket": "متابعة التذكرة وإضافة تحديثات",
+    "notRecognizedTitle": "لم يتم التعرف على رمز QR",
+    "revokedDesc": "تم إلغاء ملصق رمز QR هذا أو استبداله بملصق جديد. يرجى فحص الملصق الحالي المثبت على الجهاز.",
+    "unknownDesc": "رمز QR الممسوح غير مرتبط بأي جهاز طبي مسجل ونشط في نظام BEMMS.",
+    "scanAnother": "مسح رمز آخر",
+    "browseInventory": "تصفح سجل الأجهزة"
   },
   "transfer": {
     "title": "نقل الجهاز إلى قسم آخر",
