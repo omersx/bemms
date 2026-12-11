@@ -48,6 +48,7 @@ import {
   Calculator,
   Loader2,
 } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 // ── Types & Helpers ──────────────────────────────────────────────────────────
 
@@ -78,13 +79,7 @@ export interface MaintenanceCostItem {
   recordedAt?: Date | string | null
 }
 
-const COST_TYPE_LABELS: Record<string, string> = {
-  part: "Part / Consumable",
-  vendor_service: "Vendor Service",
-  labor: "Labor",
-  transport: "Transport / Freight",
-  other: "Other",
-}
+const KNOWN_COST_TYPES = new Set(["part", "vendor_service", "labor", "transport", "other"])
 
 const COST_TYPE_BADGES: Record<string, string> = {
   part: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800",
@@ -127,6 +122,7 @@ export function PartsManager({
   editable = true,
   className,
 }: PartsManagerProps) {
+  const t = useTranslations("maintenance.partsCosts")
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isAdding, setIsAdding] = useState(false)
@@ -162,17 +158,17 @@ export function PartsManager({
   const handleAddPart = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!partNumber.trim()) {
-      setError("Part number is required")
+      setError(t("errPartNumberRequired"))
       return
     }
     if (!partName.trim()) {
-      setError("Part name is required")
+      setError(t("errPartNameRequired"))
       return
     }
 
     const qtyNum = parseInt(quantity, 10)
     if (isNaN(qtyNum) || qtyNum < 1) {
-      setError("Quantity must be at least 1")
+      setError(t("errQuantityMin"))
       return
     }
 
@@ -180,7 +176,7 @@ export function PartsManager({
     if (unitCostInput.trim() !== "") {
       const parsedDollars = parseFloat(unitCostInput)
       if (isNaN(parsedDollars) || parsedDollars < 0) {
-        setError("Unit cost must be a valid non-negative number")
+        setError(t("errUnitCostInvalid"))
         return
       }
       unitCostCents = Math.round(parsedDollars * 100)
@@ -203,7 +199,7 @@ export function PartsManager({
         resetForm()
         router.refresh()
       } else {
-        setError(res?.error || "Failed to add spare part")
+        setError(res?.error || t("errAddPartFailed"))
       }
     })
   }
@@ -217,7 +213,7 @@ export function PartsManager({
       if (res?.success) {
         router.refresh()
       } else {
-        setError(res?.error || "Failed to delete spare part")
+        setError(res?.error || t("errDeletePartFailed"))
       }
       setDeletingId(null)
     })
@@ -228,9 +224,9 @@ export function PartsManager({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Package className="h-5 w-5 text-primary" />
-          <h3 className="text-base font-semibold text-foreground">Spare Parts Used</h3>
+          <h3 className="text-base font-semibold text-foreground">{t("sparePartsUsed")}</h3>
           <Badge variant="secondary" className="text-xs font-medium">
-            {parts.length} {parts.length === 1 ? "item" : "items"}
+            {parts.length} {parts.length === 1 ? t("itemSingular") : t("itemPlural")}
           </Badge>
         </div>
         {editable && !isAdding && (
@@ -244,7 +240,7 @@ export function PartsManager({
             className="h-8 gap-1 text-xs"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Part
+            {t("addPart")}
           </Button>
         )}
       </div>
@@ -258,7 +254,7 @@ export function PartsManager({
             variant="ghost"
             size="icon"
             onClick={() => setError(null)}
-            className="ml-auto h-5 w-5 text-destructive hover:bg-transparent"
+            className="ms-auto h-5 w-5 text-destructive hover:bg-transparent"
           >
             <X className="h-3 w-3" />
           </Button>
@@ -269,13 +265,13 @@ export function PartsManager({
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50">
-              <TableHead className="w-[140px] font-semibold">Part #</TableHead>
-              <TableHead className="font-semibold">Part Name</TableHead>
-              <TableHead className="w-[70px] text-center font-semibold">Qty</TableHead>
-              <TableHead className="w-[110px] text-right font-semibold">Unit Cost</TableHead>
-              <TableHead className="w-[110px] text-right font-semibold">Total</TableHead>
-              <TableHead className="w-[160px] font-semibold">Supplier</TableHead>
-              {editable && <TableHead className="w-[60px] text-center font-semibold">Action</TableHead>}
+              <TableHead className="w-[140px] font-semibold">{t("partHash")}</TableHead>
+              <TableHead className="font-semibold">{t("partName")}</TableHead>
+              <TableHead className="w-[70px] text-center font-semibold">{t("qtyShort")}</TableHead>
+              <TableHead className="w-[110px] text-end font-semibold">{t("unitCost")}</TableHead>
+              <TableHead className="w-[110px] text-end font-semibold">{t("total")}</TableHead>
+              <TableHead className="w-[160px] font-semibold">{t("supplier")}</TableHead>
+              {editable && <TableHead className="w-[60px] text-center font-semibold">{t("action")}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -285,7 +281,7 @@ export function PartsManager({
                   colSpan={editable ? 7 : 6}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
-                  No spare parts recorded for this task.
+                  {t("noSpareParts")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -309,10 +305,10 @@ export function PartsManager({
                     <TableCell className="text-center text-sm font-medium">
                       {qty}
                     </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                    <TableCell className="text-end font-mono text-xs text-muted-foreground">
                       {formatCurrency(part.unitCost, part.currency || "USD")}
                     </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-foreground">
+                    <TableCell className="text-end font-mono text-xs font-semibold text-foreground">
                       {formatCurrency(rowTotal, part.currency || "USD")}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
@@ -327,7 +323,7 @@ export function PartsManager({
                           disabled={isDeleting || isPending}
                           onClick={() => handleDeletePart(part.id)}
                           className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                          title="Delete part"
+                          title={t("deletePart")}
                         >
                           {isDeleting ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -347,7 +343,7 @@ export function PartsManager({
               <TableRow className="bg-primary/5 border-primary/20">
                 <TableCell className="p-2">
                   <Input
-                    placeholder="Part #"
+                    placeholder={t("partHash")}
                     value={partNumber}
                     onChange={(e) => setPartNumber(e.target.value)}
                     disabled={isPending}
@@ -357,7 +353,7 @@ export function PartsManager({
                 </TableCell>
                 <TableCell className="p-2">
                   <Input
-                    placeholder="Part Name"
+                    placeholder={t("partName")}
                     value={partName}
                     onChange={(e) => setPartName(e.target.value)}
                     disabled={isPending}
@@ -384,10 +380,10 @@ export function PartsManager({
                     value={unitCostInput}
                     onChange={(e) => setUnitCostInput(e.target.value)}
                     disabled={isPending}
-                    className="h-8 text-xs text-right font-mono"
+                    className="h-8 text-xs text-end font-mono"
                   />
                 </TableCell>
-                <TableCell className="p-2 text-right font-mono text-xs font-semibold text-muted-foreground">
+                <TableCell className="p-2 text-end font-mono text-xs font-semibold text-muted-foreground">
                   {formatCurrency(
                     (parseInt(quantity || "0", 10) || 0) *
                       Math.round((parseFloat(unitCostInput || "0") || 0) * 100)
@@ -395,7 +391,7 @@ export function PartsManager({
                 </TableCell>
                 <TableCell className="p-2">
                   <Input
-                    placeholder="Supplier (optional)"
+                    placeholder={t("supplierOptional")}
                     value={supplierName}
                     onChange={(e) => setSupplierName(e.target.value)}
                     disabled={isPending}
@@ -411,7 +407,7 @@ export function PartsManager({
                       disabled={isPending}
                       onClick={handleAddPart}
                       className="h-7 w-7 bg-primary text-primary-foreground"
-                      title="Save part"
+                      title={t("savePart")}
                     >
                       {isPending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -426,7 +422,7 @@ export function PartsManager({
                       disabled={isPending}
                       onClick={resetForm}
                       className="h-7 w-7 text-muted-foreground hover:bg-muted"
-                      title="Cancel"
+                      title={t("cancel")}
                     >
                       <X className="h-3.5 w-3.5" />
                     </Button>
@@ -438,10 +434,10 @@ export function PartsManager({
 
           <TableFooter>
             <TableRow className="bg-muted/30 font-semibold">
-              <TableCell colSpan={4} className="text-right text-xs uppercase tracking-wider text-muted-foreground">
-                Total Spare Parts Cost:
+              <TableCell colSpan={4} className="text-end text-xs uppercase tracking-wider text-muted-foreground">
+                {t("totalSparePartsCost")}
               </TableCell>
-              <TableCell className="text-right font-mono text-sm font-bold text-foreground">
+              <TableCell className="text-end font-mono text-sm font-bold text-foreground">
                 {formatCurrency(totalPartsCost)}
               </TableCell>
               <TableCell colSpan={editable ? 2 : 1} />
@@ -468,6 +464,7 @@ export function CostsManager({
   editable = true,
   className,
 }: CostsManagerProps) {
+  const t = useTranslations("maintenance.partsCosts")
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isAdding, setIsAdding] = useState(false)
@@ -497,13 +494,13 @@ export function CostsManager({
   const handleAddCost = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!amountInput.trim()) {
-      setError("Cost amount is required")
+      setError(t("errCostAmountRequired"))
       return
     }
 
     const parsedDollars = parseFloat(amountInput)
     if (isNaN(parsedDollars) || parsedDollars < 0) {
-      setError("Amount must be a valid non-negative number")
+      setError(t("errAmountInvalid"))
       return
     }
 
@@ -524,7 +521,7 @@ export function CostsManager({
         resetForm()
         router.refresh()
       } else {
-        setError(res?.error || "Failed to add cost item")
+        setError(res?.error || t("errAddCostFailed"))
       }
     })
   }
@@ -538,7 +535,7 @@ export function CostsManager({
       if (res?.success) {
         router.refresh()
       } else {
-        setError(res?.error || "Failed to delete cost item")
+        setError(res?.error || t("errDeleteCostFailed"))
       }
       setDeletingId(null)
     })
@@ -549,9 +546,9 @@ export function CostsManager({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Receipt className="h-5 w-5 text-primary" />
-          <h3 className="text-base font-semibold text-foreground">Additional Service & Labor Costs</h3>
+          <h3 className="text-base font-semibold text-foreground">{t("additionalCostsTitle")}</h3>
           <Badge variant="secondary" className="text-xs font-medium">
-            {costs.length} {costs.length === 1 ? "entry" : "entries"}
+            {costs.length} {costs.length === 1 ? t("entrySingular") : t("entryPlural")}
           </Badge>
         </div>
         {editable && !isAdding && (
@@ -565,7 +562,7 @@ export function CostsManager({
             className="h-8 gap-1 text-xs"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Cost
+            {t("addCost")}
           </Button>
         )}
       </div>
@@ -579,7 +576,7 @@ export function CostsManager({
             variant="ghost"
             size="icon"
             onClick={() => setError(null)}
-            className="ml-auto h-5 w-5 text-destructive hover:bg-transparent"
+            className="ms-auto h-5 w-5 text-destructive hover:bg-transparent"
           >
             <X className="h-3 w-3" />
           </Button>
@@ -590,12 +587,12 @@ export function CostsManager({
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50">
-              <TableHead className="w-[160px] font-semibold">Cost Type</TableHead>
-              <TableHead className="w-[120px] text-right font-semibold">Amount</TableHead>
-              <TableHead className="w-[180px] font-semibold">Vendor / Provider</TableHead>
-              <TableHead className="w-[140px] font-semibold">Invoice #</TableHead>
-              <TableHead className="font-semibold">Description</TableHead>
-              {editable && <TableHead className="w-[60px] text-center font-semibold">Action</TableHead>}
+              <TableHead className="w-[160px] font-semibold">{t("costType")}</TableHead>
+              <TableHead className="w-[120px] text-end font-semibold">{t("amount")}</TableHead>
+              <TableHead className="w-[180px] font-semibold">{t("vendorProvider")}</TableHead>
+              <TableHead className="w-[140px] font-semibold">{t("invoiceHash")}</TableHead>
+              <TableHead className="font-semibold">{t("description")}</TableHead>
+              {editable && <TableHead className="w-[60px] text-center font-semibold">{t("action")}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -605,14 +602,16 @@ export function CostsManager({
                   colSpan={editable ? 6 : 5}
                   className="h-24 text-center text-sm text-muted-foreground"
                 >
-                  No additional service or labor costs recorded.
+                  {t("noAdditionalCosts")}
                 </TableCell>
               </TableRow>
             ) : (
               costs.map((cost) => {
                 const isDeleting = deletingId === cost.id
                 const badgeColor = COST_TYPE_BADGES[cost.costType] || "bg-muted text-muted-foreground"
-                const typeLabel = COST_TYPE_LABELS[cost.costType] || cost.costType
+                const typeLabel = KNOWN_COST_TYPES.has(cost.costType)
+                  ? t(`costTypes.${cost.costType}`)
+                  : cost.costType
 
                 return (
                   <TableRow key={cost.id} className="hover:bg-muted/30">
@@ -621,7 +620,7 @@ export function CostsManager({
                         {typeLabel}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-foreground">
+                    <TableCell className="text-end font-mono text-xs font-semibold text-foreground">
                       {formatCurrency(cost.amount, cost.currency || "USD")}
                     </TableCell>
                     <TableCell className="text-xs font-medium text-foreground">
@@ -642,7 +641,7 @@ export function CostsManager({
                           disabled={isDeleting || isPending}
                           onClick={() => handleDeleteCost(cost.id)}
                           className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                          title="Delete cost entry"
+                          title={t("deleteCostEntry")}
                         >
                           {isDeleting ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -663,14 +662,14 @@ export function CostsManager({
                 <TableCell className="p-2">
                   <Select value={costType} onValueChange={setCostType} disabled={isPending}>
                     <SelectTrigger className="h-8 text-xs bg-background">
-                      <SelectValue placeholder="Select type" />
+                      <SelectValue placeholder={t("selectType")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="vendor_service">Vendor Service</SelectItem>
-                      <SelectItem value="labor">Labor</SelectItem>
-                      <SelectItem value="part">Part / Consumable</SelectItem>
-                      <SelectItem value="transport">Transport</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="vendor_service">{t("costTypes.vendor_service")}</SelectItem>
+                      <SelectItem value="labor">{t("costTypes.labor")}</SelectItem>
+                      <SelectItem value="part">{t("costTypes.part")}</SelectItem>
+                      <SelectItem value="transport">{t("costTypes.transportShort")}</SelectItem>
+                      <SelectItem value="other">{t("costTypes.other")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </TableCell>
@@ -683,13 +682,13 @@ export function CostsManager({
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     disabled={isPending}
-                    className="h-8 text-xs text-right font-mono bg-background"
+                    className="h-8 text-xs text-end font-mono bg-background"
                     autoFocus
                   />
                 </TableCell>
                 <TableCell className="p-2">
                   <Input
-                    placeholder="Vendor / Provider"
+                    placeholder={t("vendorProvider")}
                     value={vendorName}
                     onChange={(e) => setVendorName(e.target.value)}
                     disabled={isPending}
@@ -698,7 +697,7 @@ export function CostsManager({
                 </TableCell>
                 <TableCell className="p-2">
                   <Input
-                    placeholder="Invoice #"
+                    placeholder={t("invoiceHash")}
                     value={invoiceNumber}
                     onChange={(e) => setInvoiceNumber(e.target.value)}
                     disabled={isPending}
@@ -707,7 +706,7 @@ export function CostsManager({
                 </TableCell>
                 <TableCell className="p-2">
                   <Input
-                    placeholder="Cost description / notes"
+                    placeholder={t("costDescriptionPlaceholder")}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     disabled={isPending}
@@ -723,7 +722,7 @@ export function CostsManager({
                       disabled={isPending}
                       onClick={handleAddCost}
                       className="h-7 w-7 bg-primary text-primary-foreground"
-                      title="Save cost"
+                      title={t("saveCost")}
                     >
                       {isPending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -738,7 +737,7 @@ export function CostsManager({
                       disabled={isPending}
                       onClick={resetForm}
                       className="h-7 w-7 text-muted-foreground hover:bg-muted"
-                      title="Cancel"
+                      title={t("cancel")}
                     >
                       <X className="h-3.5 w-3.5" />
                     </Button>
@@ -750,10 +749,10 @@ export function CostsManager({
 
           <TableFooter>
             <TableRow className="bg-muted/30 font-semibold">
-              <TableCell className="text-right text-xs uppercase tracking-wider text-muted-foreground">
-                Total Other Costs:
+              <TableCell className="text-end text-xs uppercase tracking-wider text-muted-foreground">
+                {t("totalOtherCosts")}
               </TableCell>
-              <TableCell className="text-right font-mono text-sm font-bold text-foreground">
+              <TableCell className="text-end font-mono text-sm font-bold text-foreground">
                 {formatCurrency(totalOtherCosts)}
               </TableCell>
               <TableCell colSpan={editable ? 4 : 3} />
@@ -786,6 +785,7 @@ export function PartsCostsSummary({
   currency = "USD",
   className,
 }: PartsCostsSummaryProps) {
+  const t = useTranslations("maintenance.partsCosts")
   // Compute totals if not provided explicitly
   const calculatedParts =
     totalPartsCost !== undefined
@@ -810,7 +810,7 @@ export function PartsCostsSummary({
           <div className="flex items-center gap-2">
             <Calculator className="h-4 w-4 text-primary" />
             <CardTitle className="text-sm font-semibold tracking-tight text-foreground">
-              Cost & Resource Summary
+              {t("summaryTitle")}
             </CardTitle>
           </div>
           <Badge variant="outline" className="font-mono text-xs">
@@ -818,7 +818,7 @@ export function PartsCostsSummary({
           </Badge>
         </div>
         <CardDescription className="text-xs">
-          Financial total for parts and service execution
+          {t("summarySubtitle")}
         </CardDescription>
       </CardHeader>
 
@@ -829,10 +829,10 @@ export function PartsCostsSummary({
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5 font-medium">
                 <Package className="h-3.5 w-3.5 text-blue-500" />
-                Spare Parts
+                {t("spareParts")}
               </span>
               <span className="text-[11px]">
-                {partsCount} {partsCount === 1 ? "item" : "items"}
+                {partsCount} {partsCount === 1 ? t("itemSingular") : t("itemPlural")}
               </span>
             </div>
             <div className="mt-1.5 font-mono text-lg font-bold text-foreground">
@@ -845,10 +845,10 @@ export function PartsCostsSummary({
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5 font-medium">
                 <Receipt className="h-3.5 w-3.5 text-purple-500" />
-                Service & Labor
+                {t("serviceAndLabor")}
               </span>
               <span className="text-[11px]">
-                {costsCount} {costsCount === 1 ? "entry" : "entries"}
+                {costsCount} {costsCount === 1 ? t("entrySingular") : t("entryPlural")}
               </span>
             </div>
             <div className="mt-1.5 font-mono text-lg font-bold text-foreground">
@@ -861,10 +861,10 @@ export function PartsCostsSummary({
             <div className="flex items-center justify-between text-xs text-primary font-semibold">
               <span className="flex items-center gap-1.5">
                 <DollarSign className="h-3.5 w-3.5" />
-                Grand Total
+                {t("grandTotal")}
               </span>
               <Badge variant="default" className="text-[10px] h-4 px-1 bg-primary">
-                Final
+                {t("finalBadge")}
               </Badge>
             </div>
             <div className="mt-1.5 font-mono text-lg font-extrabold text-primary">
