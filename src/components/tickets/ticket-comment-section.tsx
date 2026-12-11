@@ -104,31 +104,31 @@ const STATUS_CONFIG = {
     dotClass: "bg-emerald-500",
     textClass: "text-emerald-600 dark:text-emerald-400",
     pulse: true,
-    title: "Online / Available",
+    titleKey: "statusOnlineTitle",
   },
   on_call: {
     dotClass: "bg-amber-500",
     textClass: "text-amber-600 dark:text-amber-400",
     pulse: true,
-    title: "On Call",
+    titleKey: "statusOnCallTitle",
   },
   in_maintenance: {
     dotClass: "bg-blue-500",
     textClass: "text-blue-600 dark:text-blue-400",
     pulse: false,
-    title: "In Maintenance",
+    titleKey: "statusMaintenanceTitle",
   },
   offline: {
     dotClass: "bg-slate-400 dark:bg-slate-500",
     textClass: "text-muted-foreground",
     pulse: false,
-    title: "Offline / Off Duty",
+    titleKey: "statusOfflineTitle",
   },
   unassigned: {
     dotClass: "bg-amber-400",
     textClass: "text-amber-600 dark:text-amber-400",
     pulse: true,
-    title: "Awaiting Assignment",
+    titleKey: "statusUnassignedTitle",
   },
 } as const;
 
@@ -211,7 +211,7 @@ export function TicketCommentSection({
     const newItems: PendingAttachment[] = [];
     Array.from(files).forEach((file) => {
       if (file.size > 20 * 1024 * 1024) {
-        toast.error(`File "${file.name}" exceeds 20MB limit`);
+        toast.error(t("chat.fileExceedsLimit", { name: file.name }));
         return;
       }
       const isImg = file.type.startsWith("image/");
@@ -253,7 +253,7 @@ export function TicketCommentSection({
       if (images.length > 0) {
         e.preventDefault();
         addFiles(images);
-        toast.info(`Added ${images.length} image(s) from clipboard`);
+        toast.info(t("chat.clipboardImagesAdded", { count: images.length }));
       }
     }
   };
@@ -316,7 +316,7 @@ export function TicketCommentSection({
 
         if (!uploadRes.ok) {
           const errData = await uploadRes.json();
-          throw new Error(errData.error || `Failed to upload ${item.file.name}`);
+          throw new Error(errData.error || t("chat.uploadFailed", { name: item.file.name }));
         }
 
         const data = await uploadRes.json();
@@ -347,22 +347,22 @@ export function TicketCommentSection({
         router.refresh();
         toast.success(
           currentVis === "internal"
-            ? "Internal note posted"
+            ? t("chat.internalNotePosted")
             : filesToUpload.length > 0
-            ? "Message with attachments sent"
-            : "Message sent"
+            ? t("chat.messageWithAttachmentsSent")
+            : t("chat.messageSent")
         );
       } else {
         setOptimisticComments((prev) => prev.filter((c) => c.id !== tempComment.id));
         setBody(text);
         setPendingFiles(filesToUpload);
-        toast.error((res as any)?.error || "Failed to post message");
+        toast.error((res as any)?.error || t("chat.postFailed"));
       }
     } catch (err: any) {
       setOptimisticComments((prev) => prev.filter((c) => c.id !== tempComment.id));
       setBody(text);
       setPendingFiles(filesToUpload);
-      toast.error(err.message || "An unexpected error occurred");
+      toast.error(err.message || t("chat.unexpectedError"));
     } finally {
       setLoading(false);
     }
@@ -377,12 +377,12 @@ export function TicketCommentSection({
 
   // Determine counterpart contact for header
   const contactName = isBiomed
-    ? reporterName || "Department Clinical Staff"
-    : assignedEngineerName || "Biomedical Engineering";
+    ? reporterName || t("chat.deptClinicalStaff")
+    : assignedEngineerName || t("chat.biomedEng");
 
   const contactRole = isBiomed
-    ? reporterRole || "Clinical Staff"
-    : "Biomedical Engineer";
+    ? reporterRole || t("chat.clinicalStaffRole")
+    : t("chat.biomedEngRole");
 
   const contactInitials =
     contactName
@@ -395,7 +395,7 @@ export function TicketCommentSection({
 
   const currentAvailability = contactAvailability || {
     isOnline: true,
-    statusText: `Active · ${contactRole}`,
+    statusText: t("chat.activePrefix", { role: contactRole }),
     variant: "online" as const,
   };
 
@@ -438,10 +438,10 @@ export function TicketCommentSection({
             </Avatar>
             <span
               className={cn(
-                "absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-card ring-1 ring-background",
+                "absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full border-2 border-card ring-1 ring-background",
                 statusCfg.dotClass
               )}
-              title={statusCfg.title}
+              title={t(`chat.${statusCfg.titleKey}`)}
             />
           </div>
 
@@ -471,7 +471,7 @@ export function TicketCommentSection({
         {/* Counter Badge */}
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-background border border-border/60 text-muted-foreground shadow-2xs">
-            {sortedComments.length} {sortedComments.length === 1 ? "msg" : "msgs"}
+            {sortedComments.length} {sortedComments.length === 1 ? t("chat.msgSingular") : t("chat.msgPlural")}
           </span>
         </div>
       </div>
@@ -525,7 +525,7 @@ export function TicketCommentSection({
             key={tmpl}
             type="button"
             onClick={() => applyTemplate(tmpl)}
-            aria-label={`Insert quick reply: ${tmpl}`}
+            aria-label={t("chat.insertQuickReplyAria", { template: tmpl })}
             className="text-[11px] font-medium px-3 py-1.5 rounded-full border border-border/70 bg-muted/40 hover:bg-muted hover:text-foreground text-muted-foreground hover:border-primary/40 active:scale-95 transition-all whitespace-nowrap shrink-0 select-none shadow-2xs"
           >
             {tmpl}
@@ -601,9 +601,9 @@ export function TicketCommentSection({
                 <button
                   type="button"
                   onClick={() => removePendingFile(p.id)}
-                  aria-label={`Remove attachment ${p.file.name}`}
+                  aria-label={t("chat.removeAttachmentAria", { name: p.file.name })}
                   className="ms-0.5 text-muted-foreground hover:text-destructive p-0.5 rounded-full hover:bg-muted"
-                  title="Remove file"
+                  title={t("chat.removeFileTitle")}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -627,7 +627,7 @@ export function TicketCommentSection({
             onChange={(e) => setBody(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            aria-label="Message text"
+            aria-label={t("chat.messageTextAria")}
             placeholder={
               visibility === "internal"
                 ? (isArabic ? "اكتب ملاحظة هندسية داخلية (مخفية عن طاقم القسم)..." : "Type an internal engineering note (hidden from ward staff)...")
@@ -647,9 +647,9 @@ export function TicketCommentSection({
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={loading}
-                aria-label="Attach file"
+                aria-label={t("chat.attachFileAria")}
                 className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1 rounded-md"
-                title="Attach file (PDF, manual, report)"
+                title={t("chat.attachFileTitle")}
               >
                 <Paperclip className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline text-[11px]">{isArabic ? "ملف" : "File"}</span>
@@ -661,9 +661,9 @@ export function TicketCommentSection({
                 size="sm"
                 onClick={() => imageInputRef.current?.click()}
                 disabled={loading}
-                aria-label="Attach photo"
+                aria-label={t("chat.attachPhotoAria")}
                 className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1 rounded-md"
-                title="Attach photo or screenshot"
+                title={t("chat.attachPhotoTitle")}
               >
                 <ImageIcon className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline text-[11px]">{isArabic ? "صورة" : "Photo"}</span>
@@ -680,7 +680,7 @@ export function TicketCommentSection({
                 size="sm"
                 onClick={handleSubmit}
                 disabled={(!body.trim() && pendingFiles.length === 0) || loading}
-                aria-label="Send message"
+                aria-label={t("chat.sendMessageAria")}
                 className={cn(
                   "h-7 sm:h-8 text-xs gap-1.5 px-3 font-semibold rounded-lg shadow-2xs transition-all",
                   visibility === "internal"

@@ -23,7 +23,10 @@
   },
   "bell": {
     "title": "الإشعارات",
-    "viewAll": "عرض جميع الإشعارات"
+    "viewAll": "عرض جميع الإشعارات",
+    "tapToView": "اضغط للعرض",
+    "dismiss": "إغلاق",
+    "unreadAria": "{count} إشعار غير مقروء"
   },
   "types": {
     "ticketCreated": "تم إنشاء تذكرة بلاغ جديدة",

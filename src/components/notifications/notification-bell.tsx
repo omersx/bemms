@@ -30,6 +30,7 @@ function NotificationToast({
   onDismiss: () => void;
 }) {
   const router = useRouter();
+  const t = useTranslations('notifications');
 
   useEffect(() => {
     const timer = setTimeout(onDismiss, 8000);
@@ -45,7 +46,10 @@ function NotificationToast({
     return <Bell className="h-5 w-5 text-primary" />;
   };
 
-  const isCritical = notification.title.includes('🚨') || notification.title.includes('URGENT');
+  const isCritical =
+    notification.title.includes('🚨') ||
+    notification.title.includes('URGENT') ||
+    notification.title.includes('عاجل');
 
   return (
     <div
@@ -72,15 +76,16 @@ function NotificationToast({
             {notification.body}
           </p>
           {notification.actionUrl && (
-            <p className="text-xs text-primary mt-1.5 font-medium">
-              Tap to view →
+            <p className="text-xs text-primary mt-1.5 font-medium flex items-center gap-1">
+              <span>{t('bell.tapToView')}</span>
+              <span className="rtl:rotate-180 inline-block">→</span>
             </p>
           )}
         </div>
         <button
           onClick={(e) => { e.stopPropagation(); onDismiss(); }}
           className="shrink-0 text-muted-foreground hover:text-foreground text-xs p-1"
-          aria-label="Dismiss"
+          aria-label={t('bell.dismiss')}
         >
           ✕
         </button>
@@ -161,7 +166,10 @@ export function NotificationBell() {
           if (data.type === 'new_notifications' && Array.isArray(data.notifications)) {
             let hasCritical = false;
             data.notifications.forEach((notif: any) => {
-              const isItemCritical = notif.title?.includes('🚨') || notif.title?.includes('URGENT');
+              const isItemCritical =
+                notif.title?.includes('🚨') ||
+                notif.title?.includes('URGENT') ||
+                notif.title?.includes('عاجل');
               if (isItemCritical) {
                 hasCritical = true;
               }
@@ -222,7 +230,8 @@ export function NotificationBell() {
             notif.data?.priority === 'p1_critical' ||
             notif.data?.impact === 'patient_care_affected' ||
             notif.title?.includes('🚨') ||
-            notif.title?.includes('URGENT');
+            notif.title?.includes('URGENT') ||
+            notif.title?.includes('عاجل');
           if (isCritical) {
             playUrgentNotificationSound();
           } else {
@@ -311,7 +320,7 @@ export function NotificationBell() {
               position="icon-corner"
               maxCount={99}
               hideWhenZero={true}
-              ariaLabel={`${unreadCount} unread notifications`}
+              ariaLabel={t('bell.unreadAria', { count: unreadCount })}
             />
             <span className="sr-only">{t('title')}</span>
           </Button>

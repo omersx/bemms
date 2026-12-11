@@ -34,6 +34,7 @@ import {
   Filter,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTranslations } from "next-intl"
 
 export interface TriageTicketItem {
   id: string
@@ -80,20 +81,24 @@ interface TriageQueueViewProps {
 
 type TriageFilter = "all" | "critical" | "unaccepted" | "overdue"
 
-function getAgeInfo(reportedAt?: Date | string | null) {
-  if (!reportedAt) return { text: "< 1m", isAlert: false }
+function getAgeInfo(
+  reportedAt: Date | string | null | undefined,
+  t: (key: string, values?: Record<string, number>) => string
+) {
+  if (!reportedAt) return { text: t("ageLessThan1m"), isAlert: false }
   const ms = Math.max(0, Date.now() - new Date(reportedAt).getTime())
   const minutes = Math.floor(ms / (1000 * 60))
   const hours = Math.floor(minutes / 60)
   const days = Math.floor(hours / 24)
 
-  if (minutes < 1) return { text: "just now", isAlert: false }
-  if (minutes < 60) return { text: `${minutes}m ago`, isAlert: false }
-  if (hours < 24) return { text: `${hours}h ago`, isAlert: hours > 4 }
-  return { text: `${days}d ${hours % 24}h`, isAlert: true }
+  if (minutes < 1) return { text: t("ageJustNow"), isAlert: false }
+  if (minutes < 60) return { text: t("ageMinutesAgo", { minutes }), isAlert: false }
+  if (hours < 24) return { text: t("ageHoursAgo", { hours }), isAlert: hours > 4 }
+  return { text: t("ageDaysHours", { days, hours: hours % 24 }), isAlert: true }
 }
 
 export function TriageQueueView({ tickets }: TriageQueueViewProps) {
+  const tq = useTranslations("tickets.triageQueue")
   const router = useRouter()
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards")
   const [filter, setFilter] = useState<TriageFilter>("all")
@@ -163,15 +168,15 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
     try {
       const res = await acceptTicket(ticketId)
       if (res?.success) {
-        toast.success("Ticket accepted! Now in progress.")
+        toast.success(tq("acceptSuccess"))
         startTransition(() => {
           router.refresh()
         })
       } else {
-        toast.error((res as any)?.error || "Failed to accept ticket")
+        toast.error((res as any)?.error || tq("acceptError"))
       }
     } catch {
-      toast.error("An unexpected error occurred")
+      toast.error(tq("unexpectedError"))
     } finally {
       setAcceptingId(null)
     }
@@ -183,17 +188,17 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Search Input */}
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search queue by ticket #, issue, device, department..."
-            className="pl-9 pr-9 text-xs sm:text-sm h-9 bg-card"
+            placeholder={tq("searchPlaceholder")}
+            className="ps-9 pe-9 text-xs sm:text-sm h-9 bg-card"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
@@ -209,7 +214,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
             className="h-7 px-2.5 text-xs gap-1"
           >
             <LayoutGrid className="w-3.5 h-3.5" />
-            Cards
+            {tq("viewCards")}
           </Button>
           <Button
             variant={viewMode === "table" ? "default" : "ghost"}
@@ -218,7 +223,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
             className="h-7 px-2.5 text-xs gap-1"
           >
             <TableIcon className="w-3.5 h-3.5" />
-            Table
+            {tq("viewTable")}
           </Button>
         </div>
       </div>
@@ -234,7 +239,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
               : "bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
-          All Requests
+          {tq("filterAll")}
           <span className="opacity-80">({counts.all})</span>
         </button>
 
@@ -250,7 +255,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
           )}
         >
           <AlertTriangle className="w-3 h-3" />
-          Critical
+          {tq("filterCritical")}
           <span>({counts.critical})</span>
         </button>
 
@@ -266,7 +271,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
           )}
         >
           <Clock className="w-3 h-3" />
-          Unaccepted
+          {tq("filterUnaccepted")}
           <span>({counts.unaccepted})</span>
         </button>
 
@@ -279,7 +284,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
               : "bg-muted/40 text-muted-foreground hover:bg-muted"
           )}
         >
-          Waiting &gt; 4h
+          {tq("filterOverdue")}
           <span>({counts.overdue})</span>
         </button>
       </div>
@@ -288,9 +293,9 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
       {filteredTickets.length === 0 ? (
         <div className="rounded-xl border border-dashed p-8 text-center bg-muted/10 space-y-2">
           <Inbox className="w-10 h-10 mx-auto text-muted-foreground/40" />
-          <h3 className="font-semibold text-foreground text-sm">No tickets match the selected filters</h3>
+          <h3 className="font-semibold text-foreground text-sm">{tq("emptyTitle")}</h3>
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Try clearing the search query or selecting &quot;All Requests&quot; to review the complete triage queue.
+            {tq("emptyDesc")}
           </p>
           {(filter !== "all" || searchQuery) && (
             <Button
@@ -302,7 +307,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
               }}
               className="mt-2 text-xs"
             >
-              Reset Filters
+              {tq("resetFilters")}
             </Button>
           )}
         </div>
@@ -310,7 +315,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
         /* ── Cards View (Default on mobile, optional on desktop) ── */
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredTickets.map((ticket) => {
-            const age = getAgeInfo(ticket.reportedAt)
+            const age = getAgeInfo(ticket.reportedAt, tq)
             const isUnaccepted = !ticket.assignedEngineerUserId && ticket.statusCode === "new"
             const isAccepting = acceptingId === ticket.id
 
@@ -368,7 +373,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Monitor className="w-3.5 h-3.5 shrink-0 text-slate-500" />
                       <span className="font-medium text-foreground truncate">
-                        {ticket.device?.name || "No linked device"}
+                        {ticket.device?.name || tq("noLinkedDevice")}
                       </span>
                       {ticket.device?.assetNumber && (
                         <span className="font-mono text-[11px] text-muted-foreground shrink-0">
@@ -381,7 +386,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                       <div className="flex items-center gap-1.5 min-w-0">
                         <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-500" />
                         <span className="truncate">
-                          {ticket.department?.name || "Department"} · {ticket.hospital?.name || "Hospital"}
+                          {ticket.department?.name || tq("departmentFallback")} · {ticket.hospital?.name || tq("hospitalFallback")}
                         </span>
                       </div>
                     )}
@@ -391,7 +396,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                   {isUnaccepted && (
                     <div className="rounded-lg bg-amber-50/80 dark:bg-amber-950/30 p-2 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 animate-pulse" />
-                      <span className="font-medium">Waiting for engineer assignment</span>
+                      <span className="font-medium">{tq("waitingAssignment")}</span>
                     </div>
                   )}
                 </div>
@@ -405,8 +410,8 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                     className="flex-1 text-xs h-8 gap-1"
                   >
                     <Link href={`/tickets/${ticket.id}`}>
-                      <span>Review &amp; Triage</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>{tq("reviewAndTriage")}</span>
+                      <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </Link>
                   </Button>
 
@@ -420,12 +425,12 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                       {isAccepting ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Accepting...</span>
+                          <span>{tq("accepting")}</span>
                         </>
                       ) : (
                         <>
                           <CheckCircle className="w-3.5 h-3.5" />
-                          <span>Accept</span>
+                          <span>{tq("accept")}</span>
                         </>
                       )}
                     </Button>
@@ -441,20 +446,20 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[110px]">Priority</TableHead>
-                <TableHead className="w-[120px]">SLA Target</TableHead>
-                <TableHead className="w-[130px]">Ticket #</TableHead>
-                <TableHead className="min-w-[200px]">Issue</TableHead>
-                <TableHead className="w-[150px]">Reported Impact</TableHead>
-                <TableHead className="min-w-[180px]">Location</TableHead>
-                <TableHead className="w-[90px]">Status</TableHead>
-                <TableHead className="w-[80px]">Age</TableHead>
-                <TableHead className="w-[120px] text-right">Action</TableHead>
+                <TableHead className="w-[110px]">{tq("colPriority")}</TableHead>
+                <TableHead className="w-[120px]">{tq("colSlaTarget")}</TableHead>
+                <TableHead className="w-[130px]">{tq("colTicketNumber")}</TableHead>
+                <TableHead className="min-w-[200px]">{tq("colIssue")}</TableHead>
+                <TableHead className="w-[150px]">{tq("colImpact")}</TableHead>
+                <TableHead className="min-w-[180px]">{tq("colLocation")}</TableHead>
+                <TableHead className="w-[90px]">{tq("colStatus")}</TableHead>
+                <TableHead className="w-[80px]">{tq("colAge")}</TableHead>
+                <TableHead className="w-[120px] text-end">{tq("colAction")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredTickets.map((ticket) => {
-                const age = getAgeInfo(ticket.reportedAt)
+                const age = getAgeInfo(ticket.reportedAt, tq)
                 const isUnaccepted = !ticket.assignedEngineerUserId && ticket.statusCode === "new"
                 const isAccepting = acceptingId === ticket.id
 
@@ -487,12 +492,12 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                           {ticket.title}
                         </Link>
                         <p className="text-xs text-muted-foreground truncate">
-                          {ticket.device?.name || "No device"}
+                          {ticket.device?.name || tq("noDevice")}
                         </p>
                         {isUnaccepted && (
                           <div className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 font-medium">
                             <Clock className="w-3 h-3 animate-pulse" />
-                            <span>Waiting for engineer</span>
+                            <span>{tq("waitingEngineer")}</span>
                           </div>
                         )}
                       </div>
@@ -506,7 +511,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                     </TableCell>
                     <TableCell>
                       <span className="text-xs truncate block">
-                        {ticket.department?.name || "Dept"} · {ticket.hospital?.name || "Hospital"}
+                        {ticket.department?.name || tq("deptShortFallback")} · {ticket.hospital?.name || tq("hospitalFallback")}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -523,10 +528,10 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                         {age.text}
                       </span>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button asChild variant="outline" size="sm" className="h-7 text-xs">
-                          <Link href={`/tickets/${ticket.id}`}>Review</Link>
+                          <Link href={`/tickets/${ticket.id}`}>{tq("review")}</Link>
                         </Button>
                         {isUnaccepted && (
                           <Button
@@ -535,7 +540,7 @@ export function TriageQueueView({ tickets }: TriageQueueViewProps) {
                             disabled={isAccepting}
                             className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-2"
                           >
-                            {isAccepting ? <Loader2 className="w-3 h-3 animate-spin" /> : "Accept"}
+                            {isAccepting ? <Loader2 className="w-3 h-3 animate-spin" /> : tq("accept")}
                           </Button>
                         )}
                       </div>

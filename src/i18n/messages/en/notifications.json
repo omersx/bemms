@@ -23,7 +23,10 @@
   },
   "bell": {
     "title": "Notifications",
-    "viewAll": "View all notifications"
+    "viewAll": "View all notifications",
+    "tapToView": "Tap to view",
+    "dismiss": "Dismiss",
+    "unreadAria": "{count} unread notifications"
   },
   "types": {
     "ticketCreated": "Ticket Created",

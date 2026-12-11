@@ -5,6 +5,7 @@ import { notifications, users } from '@/lib/db/schema';
 import { userRoleAssignments, userAccessScopes, roles as rolesTable } from '@/lib/db/schema';
 import { eq, and, or, inArray, isNull } from 'drizzle-orm';
 import { sendPushToUser, type PushNotificationPayload } from './push-sender';
+import { resolveNotificationLocale, type NotificationLocale } from './locale';
 
 // ── Types ────────────────────────────────────────────────────────────────────────
 
@@ -25,17 +26,17 @@ interface TicketNotificationData {
 
 // ── Impact Labels ────────────────────────────────────────────────────────────────
 
-const IMPACT_LABELS: Record<string, string> = {
-  patient_care_affected: '🚨 Patient care affected — URGENT',
-  device_not_usable: '⚠️ Device not usable',
-  device_usable: 'Device usable with issue',
-};
-
-const PRIORITY_LABELS: Record<string, string> = {
-  p1_critical: 'CRITICAL',
-  p2_high: 'HIGH',
-  p3_normal: 'NORMAL',
-  p4_low: 'LOW',
+const IMPACT_LABELS: Record<NotificationLocale, Record<string, string>> = {
+  en: {
+    patient_care_affected: '🚨 Patient care affected — URGENT',
+    device_not_usable: '⚠️ Device not usable',
+    device_usable: 'Device usable with issue',
+  },
+  ar: {
+    patient_care_affected: '🚨 يؤثر على رعاية المرضى — عاجل',
+    device_not_usable: '⚠️ الجهاز غير صالح للاستخدام',
+    device_usable: 'الجهاز يعمل مع وجود عطل',
+  },
 };
 
 // ── Find Scoped Engineers ────────────────────────────────────────────────────────
@@ -202,16 +203,18 @@ export async function notifyEngineersOnNewTicket(
       return { notifiedCount: 0, pushCount: 0 };
     }
 
+    const locale = await resolveNotificationLocale(data.organizationId);
+    const isAr = locale === 'ar';
     const isCritical = data.priorityCode === 'p1_critical' || data.reportedImpact === 'patient_care_affected';
-    const impactLabel = IMPACT_LABELS[data.reportedImpact] || data.reportedImpact;
+    const impactLabel = IMPACT_LABELS[locale][data.reportedImpact] || data.reportedImpact;
 
-    const locationContext = data.departmentName || 'Unknown department';
-    const deviceContext = data.deviceName || 'Unknown device';
+    const locationContext = data.departmentName || (isAr ? 'قسم غير محدد' : 'Unknown department');
+    const deviceContext = data.deviceName || (isAr ? 'جهاز غير محدد' : 'Unknown device');
 
     // Notification content
-    const notifTitle = isCritical
-      ? `🚨 URGENT Ticket: ${data.ticketNumber}`
-      : `🔧 New Ticket: ${data.ticketNumber}`;
+    const notifTitle = isAr
+      ? (isCritical ? `🚨 بلاغ عاجل: ${data.ticketNumber}` : `🔧 تذكرة جديدة: ${data.ticketNumber}`)
+      : (isCritical ? `🚨 URGENT Ticket: ${data.ticketNumber}` : `🔧 New Ticket: ${data.ticketNumber}`);
 
     const notifBody = `${locationContext} — ${deviceContext}: ${data.title}. ${impactLabel}`;
 
@@ -252,7 +255,7 @@ export async function notifyEngineersOnNewTicket(
             requireInteraction: isCritical,
             vibrate: isCritical ? [200, 100, 200, 100, 200] : [100, 50, 100],
             actions: [
-              { action: 'view', title: 'View Ticket' },
+              { action: 'view', title: isAr ? 'عرض التذكرة' : 'View Ticket' },
             ],
             data: {
               ticketId: data.ticketId,
@@ -292,8 +295,14 @@ export async function notifyReporterOnAccept(params: {
   engineerUserId: string;
 }): Promise<void> {
   try {
-    const notifTitle = '✅ Your ticket has been accepted';
-    const notifBody = `Engineer ${params.engineerName} is now working on your reported issue (${params.ticketNumber}: ${params.title})`;
+    const locale = await resolveNotificationLocale(params.organizationId);
+    const isAr = locale === 'ar';
+    const notifTitle = isAr
+      ? '✅ تم قبول تذكرتك'
+      : '✅ Your ticket has been accepted';
+    const notifBody = isAr
+      ? `المهندس ${params.engineerName} يعمل الآن على معالجة البلاغ المقدم (${params.ticketNumber}: ${params.title})`
+      : `Engineer ${params.engineerName} is now working on your reported issue (${params.ticketNumber}: ${params.title})`;
     const actionUrl = `/tickets/${params.ticketId}`;
 
     // 1. Create in-app notification for reporter
@@ -354,27 +363,51 @@ export async function notifyReporterOnStatusChange(params: {
   actorName: string;
 }): Promise<void> {
   try {
-    const STATUS_MESSAGES: Record<string, string> = {
-      in_progress: 'is being investigated by biomedical engineering',
-      in_triage: 'is being evaluated in the engineering triage queue',
-      acknowledged: 'has been received and acknowledged by engineering',
-      waiting_requester: 'needs your response — please reply',
-      waiting_parts_vendor: 'is waiting for parts to arrive',
-      resolved: 'has been resolved and repair work is complete',
-      closed: 'has been closed',
-      cancelled: 'has been cancelled',
-      reopened: 'has been reopened for further investigation',
+    const locale = await resolveNotificationLocale(params.organizationId);
+    const isAr = locale === 'ar';
+
+    const STATUS_MESSAGES: Record<NotificationLocale, Record<string, string>> = {
+      en: {
+        in_progress: 'is being investigated by biomedical engineering',
+        in_triage: 'is being evaluated in the engineering triage queue',
+        acknowledged: 'has been received and acknowledged by engineering',
+        waiting_requester: 'needs your response — please reply',
+        waiting_parts_vendor: 'is waiting for parts to arrive',
+        resolved: 'has been resolved and repair work is complete',
+        closed: 'has been closed',
+        cancelled: 'has been cancelled',
+        reopened: 'has been reopened for further investigation',
+      },
+      ar: {
+        in_progress: 'قيد الفحص والمعالجة من قِبل الهندسة الطبية',
+        in_triage: 'قيد التقييم في قائمة الفرز الهندسي',
+        acknowledged: 'تم استلامها والاطلاع عليها من قِبل الهندسة الطبية',
+        waiting_requester: 'بانتظار ردّك — يرجى الإجابة على الاستفسار',
+        waiting_parts_vendor: 'معلّقة بانتظار وصول قطع الغيار',
+        resolved: 'تم حلّها واكتملت أعمال الإصلاح',
+        closed: 'تم إغلاقها نهائياً',
+        cancelled: 'تم إلغاؤها',
+        reopened: 'أُعيد فتحها لمزيد من الفحص والمعالجة',
+      },
     };
 
-    const statusMsg = STATUS_MESSAGES[params.newStatus];
+    const statusMsg = STATUS_MESSAGES[locale][params.newStatus];
     if (!statusMsg) return; // Don't notify for internal status transitions
 
-    const notifTitle = params.newStatus === 'waiting_requester'
-      ? '💬 Response needed on your ticket'
-      : params.newStatus === 'resolved'
-      ? `✅ Ticket Resolved: ${params.ticketNumber}`
-      : `📋 Ticket update: ${params.ticketNumber}`;
-    const notifBody = `Your ticket "${params.title}" ${statusMsg}.`;
+    const notifTitle = isAr
+      ? (params.newStatus === 'waiting_requester'
+          ? '💬 مطلوب ردّك على التذكرة'
+          : params.newStatus === 'resolved'
+          ? `✅ تم حل التذكرة: ${params.ticketNumber}`
+          : `📋 تحديث التذكرة: ${params.ticketNumber}`)
+      : (params.newStatus === 'waiting_requester'
+          ? '💬 Response needed on your ticket'
+          : params.newStatus === 'resolved'
+          ? `✅ Ticket Resolved: ${params.ticketNumber}`
+          : `📋 Ticket update: ${params.ticketNumber}`);
+    const notifBody = isAr
+      ? `تذكرتك "${params.title}" ${statusMsg}.`
+      : `Your ticket "${params.title}" ${statusMsg}.`;
 
     await createInAppNotification({
       organizationId: params.organizationId,
@@ -448,7 +481,10 @@ export async function notifyOnNewComment(params: {
     // Never notify yourself
     if (!recipientUserId || recipientUserId === params.commentAuthorUserId) return;
 
-    const notifTitle = `💬 New message on ticket ${params.ticketNumber}`;
+    const locale = await resolveNotificationLocale(params.organizationId);
+    const notifTitle = locale === 'ar'
+      ? `💬 رسالة جديدة على التذكرة ${params.ticketNumber}`
+      : `💬 New message on ticket ${params.ticketNumber}`;
     const preview = params.commentPreview.length > 80
       ? params.commentPreview.substring(0, 80) + '…'
       : params.commentPreview;
@@ -505,8 +541,14 @@ export async function notifyEngineerOnAssign(params: {
   assignerName: string;
 }): Promise<void> {
   try {
-    const notifTitle = `🔧 Ticket assigned to you: ${params.ticketNumber}`;
-    const notifBody = `${params.assignerName} assigned you to ticket "${params.title}". Please review and accept.`;
+    const locale = await resolveNotificationLocale(params.organizationId);
+    const isAr = locale === 'ar';
+    const notifTitle = isAr
+      ? `🔧 تم إسناد تذكرة إليك: ${params.ticketNumber}`
+      : `🔧 Ticket assigned to you: ${params.ticketNumber}`;
+    const notifBody = isAr
+      ? `قام ${params.assignerName} بإسناد التذكرة "${params.title}" إليك. يرجى المراجعة والقبول.`
+      : `${params.assignerName} assigned you to ticket "${params.title}". Please review and accept.`;
 
     await createInAppNotification({
       organizationId: params.organizationId,
@@ -563,9 +605,17 @@ export async function notifySupervisorsOnRoundStart(params: {
 
     if (recipients.length === 0) return;
 
-    const notifTitle = `🩺 Daily Round Started: ${params.engineerName}`;
-    const hosp = params.hospitalName ? ` at ${params.hospitalName}` : '';
-    const notifBody = `${params.engineerName} started today's round${hosp} (${params.totalDepartments} departments scheduled).`;
+    const locale = await resolveNotificationLocale(params.organizationId);
+    const isAr = locale === 'ar';
+    const notifTitle = isAr
+      ? `🩺 بدء الجولة اليومية: ${params.engineerName}`
+      : `🩺 Daily Round Started: ${params.engineerName}`;
+    const hosp = params.hospitalName
+      ? (isAr ? ` في ${params.hospitalName}` : ` at ${params.hospitalName}`)
+      : '';
+    const notifBody = isAr
+      ? `بدأ ${params.engineerName} الجولة اليومية${hosp} (${params.totalDepartments} أقسام مجدولة).`
+      : `${params.engineerName} started today's round${hosp} (${params.totalDepartments} departments scheduled).`;
     const actionUrl = `/rounds/${params.roundId}`;
 
     await Promise.allSettled(
@@ -618,11 +668,21 @@ export async function notifySupervisorsOnRoundComplete(params: {
 
     if (recipients.length === 0) return;
 
-    const notifTitle = `✅ Daily Round Completed: ${params.engineerName}`;
-    const issuesText = params.totalIssuesReported > 0
-      ? ` · ⚠️ ${params.totalIssuesReported} issue${params.totalIssuesReported !== 1 ? 's' : ''} reported`
-      : ' · No issues';
-    const notifBody = `${params.engineerName} completed daily round (${params.completedDepartments}/${params.totalDepartments} departments${issuesText}).`;
+    const locale = await resolveNotificationLocale(params.organizationId);
+    const isAr = locale === 'ar';
+    const notifTitle = isAr
+      ? `✅ اكتملت الجولة اليومية: ${params.engineerName}`
+      : `✅ Daily Round Completed: ${params.engineerName}`;
+    const issuesText = isAr
+      ? (params.totalIssuesReported > 0
+          ? ` · ⚠️ تم الإبلاغ عن ${params.totalIssuesReported} أعطال`
+          : ' · دون ملاحظات أو أعطال')
+      : (params.totalIssuesReported > 0
+          ? ` · ⚠️ ${params.totalIssuesReported} issue${params.totalIssuesReported !== 1 ? 's' : ''} reported`
+          : ' · No issues');
+    const notifBody = isAr
+      ? `أكمل ${params.engineerName} الجولة اليومية (${params.completedDepartments}/${params.totalDepartments} قسم${issuesText}).`
+      : `${params.engineerName} completed daily round (${params.completedDepartments}/${params.totalDepartments} departments${issuesText}).`;
     const actionUrl = `/rounds/${params.roundId}`;
 
     await Promise.allSettled(
