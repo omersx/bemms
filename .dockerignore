@@ -18,6 +18,8 @@ test-report-issues/
 test-report-issues/**
 new-issues-report/
 new-issues-report/**
+new-issues-report-2/
+new-issues-report-2/**
 
 # Local environment secrets
 .env*

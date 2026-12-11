@@ -44,7 +44,7 @@ export function DeviceMiniQr({
   }
 
   return (
-    <div className="flex items-center gap-3.5 p-3 rounded-lg border bg-muted/40 hover:bg-muted/60 transition-colors">
+    <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg border bg-muted/40 hover:bg-muted/60 transition-colors overflow-hidden">
       {/* Mini QR Canvas with clickable link to print page */}
       <Link
         href={`/devices/${deviceId}/qr`}
@@ -60,13 +60,16 @@ export function DeviceMiniQr({
       </Link>
 
       {/* Info & quick actions */}
-      <div className="flex-1 min-w-0 space-y-1">
-        <div className="flex items-center justify-between gap-1">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <QrCode className="w-3.5 h-3.5 text-primary" />
-            <span>Device QR Label</span>
+      <div className="flex-1 min-w-[165px] max-w-full space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground min-w-0">
+            <QrCode className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="truncate">Device QR Label</span>
           </div>
-          <span className="font-mono text-[11px] text-muted-foreground bg-background px-1.5 py-0.5 rounded border">
+          <span
+            className="font-mono text-[11px] text-muted-foreground bg-background px-1.5 py-0.5 rounded border max-w-full truncate"
+            title={opaqueReference}
+          >
             {opaqueReference}
           </span>
         </div>
@@ -75,19 +78,19 @@ export function DeviceMiniQr({
           Scan to access quick helpdesk &amp; status
         </p>
 
-        <div className="pt-1 flex items-center gap-3 text-xs">
+        <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <Link
             href={`/devices/${deviceId}/qr`}
-            className="text-primary hover:underline font-medium inline-flex items-center gap-1 text-[11px]"
+            className="text-primary hover:underline font-medium inline-flex items-center gap-1 text-[11px] shrink-0 whitespace-nowrap"
           >
             <span>View &amp; Print</span>
-            <ExternalLink className="w-3 h-3" />
+            <ExternalLink className="w-3 h-3 shrink-0" />
           </Link>
 
           <button
             type="button"
             onClick={handleCopy}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px] transition-colors"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px] transition-colors shrink-0 whitespace-nowrap"
           >
             {copied ? (
               <>

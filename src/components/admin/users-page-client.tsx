@@ -203,35 +203,35 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
 
       {/* ── Search & Filter Controls ── */}
       <div className="space-y-3">
-        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Category Tabs */}
           <Tabs
             value={categoryFilter}
             onValueChange={(val) => setCategoryFilter(val as any)}
-            className="w-full md:w-auto"
+            className="w-full sm:w-auto max-w-full shrink-0"
           >
-            <TabsList className="grid grid-cols-4 w-full md:w-auto">
-              <TabsTrigger value="all" className="text-xs font-medium gap-1 px-3">
+            <TabsList className="flex flex-wrap h-auto w-full sm:w-auto justify-start gap-1 p-1">
+              <TabsTrigger value="all" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
                 All <span className="text-[10px] text-muted-foreground">({stats.total})</span>
               </TabsTrigger>
-              <TabsTrigger value="engineer" className="text-xs font-medium gap-1 px-3">
-                <Wrench className="w-3.5 h-3.5 text-blue-500" />
+              <TabsTrigger value="engineer" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
+                <Wrench className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                 Engineers <span className="text-[10px] text-muted-foreground">({stats.engineers})</span>
               </TabsTrigger>
-              <TabsTrigger value="department" className="text-xs font-medium gap-1 px-3">
-                <Stethoscope className="w-3.5 h-3.5 text-purple-500" />
+              <TabsTrigger value="department" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
+                <Stethoscope className="w-3.5 h-3.5 text-purple-500 shrink-0" />
                 Staff <span className="text-[10px] text-muted-foreground">({stats.departmentStaff})</span>
               </TabsTrigger>
-              <TabsTrigger value="admin" className="text-xs font-medium gap-1 px-3">
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
+              <TabsTrigger value="admin" className="flex-1 sm:flex-initial shrink-0 whitespace-nowrap text-xs font-medium gap-1 px-2.5 sm:px-3">
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 Admins <span className="text-[10px] text-muted-foreground">({stats.admins})</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
 
           {/* Search and Status Dropdown */}
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <div className="relative flex-1 md:w-64">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto flex-1 min-w-[260px] lg:flex-initial">
+            <div className="relative flex-1 min-w-[140px] lg:flex-initial lg:w-64">
               <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search users, email, dept..."
@@ -242,7 +242,7 @@ export function UsersPageClient({ users }: UsersPageClientProps) {
             </div>
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[130px] h-9 text-xs">
+              <SelectTrigger className="w-[130px] shrink-0 h-9 text-xs">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
