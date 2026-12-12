@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -65,6 +66,8 @@ export function TaskActionBar({
   resultRecordId,
   currentUserId,
 }: TaskActionBarProps) {
+  const t = useTranslations("maintenance.actionBar")
+  const tFinal = useTranslations("maintenance.finalResult")
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -120,7 +123,7 @@ export function TaskActionBar({
       if (res?.success) {
         router.refresh()
       } else {
-        setError(res?.error || "Failed to start maintenance work")
+        setError(res?.error || t("errors.startFailed"))
       }
     })
   }
@@ -128,7 +131,7 @@ export function TaskActionBar({
   const handleMarkWaiting = (e: React.FormEvent) => {
     e.preventDefault()
     if (!waitingReason.trim() || waitingReason.trim().length < 5) {
-      setError("Waiting reason must be at least 5 characters")
+      setError(t("errors.waitingMin"))
       return
     }
 
@@ -143,7 +146,7 @@ export function TaskActionBar({
         setWaitingReason("")
         router.refresh()
       } else {
-        setError(res?.error || "Failed to update task to waiting state")
+        setError(res?.error || t("errors.waitingFailed"))
       }
     })
   }
@@ -151,7 +154,7 @@ export function TaskActionBar({
   const handleCompleteWork = (e: React.FormEvent) => {
     e.preventDefault()
     if (!workPerformed.trim() || workPerformed.trim().length < 10) {
-      setError("Work performed description must be at least 10 characters")
+      setError(t("errors.workPerformedMin"))
       return
     }
 
@@ -170,7 +173,7 @@ export function TaskActionBar({
         setCompleteDialogOpen(false)
         router.refresh()
       } else {
-        setError(res?.error || "Failed to record completed work")
+        setError(res?.error || t("errors.completeFailed"))
       }
     })
   }
@@ -178,7 +181,7 @@ export function TaskActionBar({
   const handleSignAndSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!signPassword) {
-      setError("Password is required for electronic signature authentication")
+      setError(t("errors.signPasswordRequired"))
       return
     }
 
@@ -189,7 +192,7 @@ export function TaskActionBar({
         {
           diagnosis: diagnosis.trim() || undefined,
           rootCause: rootCause.trim() || undefined,
-          workPerformed: workPerformed.trim() || "Maintenance work completed per checklist and standard procedure.",
+          workPerformed: workPerformed.trim() || t("defaultWorkPerformed"),
           findings: findings.trim() || undefined,
           recommendations: recommendations.trim() || undefined,
           finalResultCode: finalResultCode || "passed",
@@ -209,7 +212,7 @@ export function TaskActionBar({
         setSignComments("")
         router.refresh()
       } else {
-        setError(res?.error || "Failed to electronically sign and submit record")
+        setError(res?.error || t("errors.signFailed"))
       }
     })
   }
@@ -217,11 +220,11 @@ export function TaskActionBar({
   const handleReviewWork = (e: React.FormEvent) => {
     e.preventDefault()
     if (!reviewPassword) {
-      setError("Password is required for electronic review signature")
+      setError(t("errors.reviewPasswordRequired"))
       return
     }
     if (reviewDecision === "reject" && (!rejectionReason.trim() || rejectionReason.trim().length < 5)) {
-      setError("Please provide a reason for rejecting the maintenance work (min 5 characters)")
+      setError(t("errors.rejectionReasonMin"))
       return
     }
 
@@ -240,7 +243,7 @@ export function TaskActionBar({
         setRejectionReason("")
         router.refresh()
       } else {
-        setError(res?.error || "Failed to submit technical review")
+        setError(res?.error || t("errors.reviewFailed"))
       }
     })
   }
@@ -248,7 +251,7 @@ export function TaskActionBar({
   const handleReleaseDevice = (e: React.FormEvent) => {
     e.preventDefault()
     if (!releasePassword) {
-      setError("Password is required for release authorization signature")
+      setError(t("errors.releasePasswordRequired"))
       return
     }
 
@@ -265,7 +268,7 @@ export function TaskActionBar({
         setReleaseNotes("")
         router.refresh()
       } else {
-        setError(res?.error || "Failed to authorize device release")
+        setError(res?.error || t("errors.releaseFailed"))
       }
     })
   }
@@ -273,7 +276,7 @@ export function TaskActionBar({
   const handleCancelTask = (e: React.FormEvent) => {
     e.preventDefault()
     if (!cancellationReason.trim() || cancellationReason.trim().length < 10) {
-      setError("Cancellation reason must be at least 10 characters")
+      setError(t("errors.cancelReasonMin"))
       return
     }
 
@@ -287,7 +290,7 @@ export function TaskActionBar({
         setCancellationReason("")
         router.refresh()
       } else {
-        setError(res?.error || "Failed to cancel task")
+        setError(res?.error || t("errors.cancelFailed"))
       }
     })
   }
@@ -303,9 +306,9 @@ export function TaskActionBar({
             variant="ghost"
             size="sm"
             onClick={() => setError(null)}
-            className="ml-auto h-6 text-xs text-destructive hover:bg-transparent"
+            className="ms-auto h-6 text-xs text-destructive hover:bg-transparent"
           >
-            Dismiss
+            {t("dismiss")}
           </Button>
         </div>
       )}
@@ -321,7 +324,7 @@ export function TaskActionBar({
             className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm"
           >
             {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            Start Work
+            {t("startWork")}
           </Button>
         )}
 
@@ -340,7 +343,7 @@ export function TaskActionBar({
               className="gap-1.5 border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
             >
               <Pause className="h-4 w-4" />
-              Mark Waiting
+              {t("markWaiting")}
             </Button>
 
             <Button
@@ -354,7 +357,7 @@ export function TaskActionBar({
               className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-sm"
             >
               <CheckCheck className="h-4 w-4" />
-              Complete Work
+              {t("completeWork")}
             </Button>
           </>
         )}
@@ -369,7 +372,7 @@ export function TaskActionBar({
             className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm"
           >
             {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-            Resume Work
+            {t("resumeWork")}
           </Button>
         )}
 
@@ -384,7 +387,7 @@ export function TaskActionBar({
               className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm"
             >
               {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wrench className="h-4 w-4" />}
-              Resume Work
+              {t("resumeWork")}
             </Button>
 
             <Button
@@ -398,7 +401,7 @@ export function TaskActionBar({
               className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-sm"
             >
               <CheckCheck className="h-4 w-4" />
-              Re-Complete Work
+              {t("reCompleteWork")}
             </Button>
           </>
         )}
@@ -416,7 +419,7 @@ export function TaskActionBar({
             className="bg-cyan-700 hover:bg-cyan-800 text-white gap-1.5 shadow-sm"
           >
             <FileSignature className="h-4 w-4" />
-            Sign & Submit
+            {t("signAndSubmit")}
           </Button>
         )}
 
@@ -433,7 +436,7 @@ export function TaskActionBar({
             className="bg-purple-600 hover:bg-purple-700 text-white gap-1.5 shadow-sm"
           >
             <Eye className="h-4 w-4" />
-            Review Work
+            {t("reviewWork")}
           </Button>
         )}
 
@@ -450,7 +453,7 @@ export function TaskActionBar({
             className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 shadow-sm"
           >
             <Sparkles className="h-4 w-4" />
-            Release Device
+            {t("releaseDevice")}
           </Button>
         )}
 
@@ -467,8 +470,8 @@ export function TaskActionBar({
             disabled={isPending}
             className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 text-xs"
           >
-            <Ban className="h-3.5 w-3.5 mr-1" />
-            Cancel Task
+            <Ban className="h-3.5 w-3.5 me-1" />
+            {t("cancelTask")}
           </Button>
         )}
       </div>
@@ -477,36 +480,36 @@ export function TaskActionBar({
       <Dialog open={waitingDialogOpen} onOpenChange={setWaitingDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Pause Task — Waiting on Dependency</DialogTitle>
+            <DialogTitle>{t("waitingDialog.title")}</DialogTitle>
             <DialogDescription>
-              Specify the dependency type and detailed justification for pausing maintenance work.
+              {t("waitingDialog.description")}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleMarkWaiting} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label htmlFor="dependency-type">Dependency Category</Label>
+              <Label htmlFor="dependency-type">{t("waitingDialog.categoryLabel")}</Label>
               <Select
                 value={waitingDependencyType}
                 onValueChange={(val: any) => setWaitingDependencyType(val)}
               >
                 <SelectTrigger id="dependency-type">
-                  <SelectValue placeholder="Select dependency" />
+                  <SelectValue placeholder={t("waitingDialog.categoryPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="parts">Waiting for Spare Parts</SelectItem>
-                  <SelectItem value="vendor">Waiting for External Vendor Service</SelectItem>
-                  <SelectItem value="requester">Waiting for Clinical Department / Requester</SelectItem>
-                  <SelectItem value="department_access">Waiting for Physical / Room Access</SelectItem>
+                  <SelectItem value="parts">{t("waitingDialog.types.parts")}</SelectItem>
+                  <SelectItem value="vendor">{t("waitingDialog.types.vendor")}</SelectItem>
+                  <SelectItem value="requester">{t("waitingDialog.types.requester")}</SelectItem>
+                  <SelectItem value="department_access">{t("waitingDialog.types.department_access")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="waiting-reason">Reason & Details</Label>
+              <Label htmlFor="waiting-reason">{t("waitingDialog.reasonLabel")}</Label>
               <Textarea
                 id="waiting-reason"
-                placeholder="e.g. Awaiting delivery of power supply unit PN-4402 from OEM supplier."
+                placeholder={t("waitingDialog.reasonPlaceholder")}
                 value={waitingReason}
                 onChange={(e) => setWaitingReason(e.target.value)}
                 rows={3}
@@ -514,18 +517,18 @@ export function TaskActionBar({
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter className="pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setWaitingDialogOpen(false)}
                 disabled={isPending}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={isPending} className="bg-amber-600 hover:bg-amber-700 text-white">
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
-                Confirm Pause
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin me-1.5" /> : null}
+                {t("waitingDialog.submit")}
               </Button>
             </DialogFooter>
           </form>
@@ -536,20 +539,20 @@ export function TaskActionBar({
       <Dialog open={completeDialogOpen} onOpenChange={setCompleteDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Complete Maintenance Work</DialogTitle>
+            <DialogTitle>{t("completeDialog.title")}</DialogTitle>
             <DialogDescription>
-              Record the technical execution details, diagnosis findings, and initial result evaluation.
+              {t("completeDialog.description")}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCompleteWork} className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <Label htmlFor="work-performed">
-                Work Performed <span className="text-destructive">*</span>
+                {t("completeDialog.workPerformedLabel")} <span className="text-destructive">*</span>
               </Label>
               <Textarea
                 id="work-performed"
-                placeholder="Describe all maintenance, calibration, tests, and repairs executed..."
+                placeholder={t("completeDialog.workPerformedPlaceholder")}
                 value={workPerformed}
                 onChange={(e) => setWorkPerformed(e.target.value)}
                 rows={3}
@@ -559,20 +562,20 @@ export function TaskActionBar({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="diagnosis">Diagnosis / Initial Condition</Label>
+                <Label htmlFor="diagnosis">{t("completeDialog.diagnosisLabel")}</Label>
                 <Input
                   id="diagnosis"
-                  placeholder="Root technical assessment"
+                  placeholder={t("completeDialog.diagnosisPlaceholder")}
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="root-cause">Root Cause</Label>
+                <Label htmlFor="root-cause">{t("completeDialog.rootCauseLabel")}</Label>
                 <Input
                   id="root-cause"
-                  placeholder="e.g. Component wear, electrical surge"
+                  placeholder={t("completeDialog.rootCausePlaceholder")}
                   value={rootCause}
                   onChange={(e) => setRootCause(e.target.value)}
                 />
@@ -581,71 +584,71 @@ export function TaskActionBar({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="final-result-code">Final Test Result</Label>
+                <Label htmlFor="final-result-code">{t("completeDialog.finalResultLabel")}</Label>
                 <Select value={finalResultCode} onValueChange={setFinalResultCode}>
                   <SelectTrigger id="final-result-code">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="passed">Passed</SelectItem>
-                    <SelectItem value="passed_with_limitations">Passed with Limitations</SelectItem>
-                    <SelectItem value="failed">Failed</SelectItem>
-                    <SelectItem value="no_fault_found">No Fault Found</SelectItem>
-                    <SelectItem value="decommission_recommended">Decommission Recommended</SelectItem>
-                    <SelectItem value="requires_external_service">Requires External Service</SelectItem>
+                    <SelectItem value="passed">{tFinal("passed")}</SelectItem>
+                    <SelectItem value="passed_with_limitations">{tFinal("passed_with_limitations")}</SelectItem>
+                    <SelectItem value="failed">{tFinal("failed")}</SelectItem>
+                    <SelectItem value="no_fault_found">{tFinal("no_fault_found")}</SelectItem>
+                    <SelectItem value="decommission_recommended">{tFinal("decommission_recommended")}</SelectItem>
+                    <SelectItem value="requires_external_service">{tFinal("requires_external_service")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="device-status-code">Proposed Device Status</Label>
+                <Label htmlFor="device-status-code">{t("completeDialog.deviceStatusLabel")}</Label>
                 <Select value={finalDeviceStatusCode} onValueChange={setFinalDeviceStatusCode}>
                   <SelectTrigger id="device-status-code">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="awaiting_release">Awaiting Release</SelectItem>
-                    <SelectItem value="operational">Operational</SelectItem>
-                    <SelectItem value="operational_with_limitations">Limited Use</SelectItem>
-                    <SelectItem value="under_repair">Under Repair</SelectItem>
-                    <SelectItem value="out_of_service">Out of Service</SelectItem>
+                    <SelectItem value="awaiting_release">{t("completeDialog.deviceStatuses.awaiting_release")}</SelectItem>
+                    <SelectItem value="operational">{t("completeDialog.deviceStatuses.operational")}</SelectItem>
+                    <SelectItem value="operational_with_limitations">{t("completeDialog.deviceStatuses.operational_with_limitations")}</SelectItem>
+                    <SelectItem value="under_repair">{t("completeDialog.deviceStatuses.under_repair")}</SelectItem>
+                    <SelectItem value="out_of_service">{t("completeDialog.deviceStatuses.out_of_service")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="findings">Key Findings & Observations</Label>
+              <Label htmlFor="findings">{t("completeDialog.findingsLabel")}</Label>
               <Input
                 id="findings"
-                placeholder="Observed test parameters, physical checks"
+                placeholder={t("completeDialog.findingsPlaceholder")}
                 value={findings}
                 onChange={(e) => setFindings(e.target.value)}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="recommendations">Recommendations for Next Service</Label>
+              <Label htmlFor="recommendations">{t("completeDialog.recommendationsLabel")}</Label>
               <Input
                 id="recommendations"
-                placeholder="Preventive maintenance advice, parts to monitor"
+                placeholder={t("completeDialog.recommendationsPlaceholder")}
                 value={recommendations}
                 onChange={(e) => setRecommendations(e.target.value)}
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-3">
+            <DialogFooter className="pt-3">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setCompleteDialogOpen(false)}
                 disabled={isPending}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={isPending} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
-                Save & Complete Work
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin me-1.5" /> : null}
+                {t("completeDialog.submit")}
               </Button>
             </DialogFooter>
           </form>
@@ -657,24 +660,24 @@ export function TaskActionBar({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" />
-              Sign & Submit Maintenance Record
+              <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
+              <span>{t("signDialog.title")}</span>
             </DialogTitle>
             <DialogDescription>
-              Electronically attest that the recorded maintenance work is accurate and complete.
+              {t("signDialog.description")}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSignAndSubmit} className="space-y-4 pt-2">
-            <blockquote className="rounded-md border-l-2 border-primary/50 bg-muted/40 p-3 text-xs italic text-foreground/90">
-              &quot;I confirm that I performed the recorded maintenance/inspection and the details entered are accurate.&quot;
+            <blockquote className="rounded-md border-s-2 border-primary/50 bg-muted/40 p-3 text-xs italic text-foreground/90">
+              {t("signDialog.attestation")}
             </blockquote>
 
             <div className="space-y-1.5">
-              <Label htmlFor="sign-comments">Signer Comments (Optional)</Label>
+              <Label htmlFor="sign-comments">{t("signDialog.commentsLabel")}</Label>
               <Textarea
                 id="sign-comments"
-                placeholder="Additional notes or context for the technical reviewer..."
+                placeholder={t("signDialog.commentsPlaceholder")}
                 value={signComments}
                 onChange={(e) => setSignComments(e.target.value)}
                 rows={2}
@@ -683,12 +686,12 @@ export function TaskActionBar({
 
             <div className="space-y-1.5">
               <Label htmlFor="sign-password">
-                Re-Authenticate Password <span className="text-destructive">*</span>
+                {t("signDialog.passwordLabel")} <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="sign-password"
                 type="password"
-                placeholder="Enter your account password"
+                placeholder={t("signDialog.passwordPlaceholder")}
                 value={signPassword}
                 onChange={(e) => setSignPassword(e.target.value)}
                 required
@@ -696,18 +699,18 @@ export function TaskActionBar({
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter className="pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setSignDialogOpen(false)}
                 disabled={isPending}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={isPending} className="bg-cyan-700 hover:bg-cyan-800 text-white">
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <FileSignature className="h-4 w-4 mr-1.5" />}
-                Sign Record
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin me-1.5" /> : <FileSignature className="h-4 w-4 me-1.5" />}
+                {t("signDialog.submit")}
               </Button>
             </DialogFooter>
           </form>
@@ -719,17 +722,17 @@ export function TaskActionBar({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Eye className="h-5 w-5 text-purple-600" />
-              Technical Peer Review
+              <Eye className="h-5 w-5 text-purple-600 shrink-0" />
+              <span>{t("reviewDialog.title")}</span>
             </DialogTitle>
             <DialogDescription>
-              Review checklist findings, test measurements, and parts used to approve or return for rework.
+              {t("reviewDialog.description")}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleReviewWork} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label htmlFor="review-decision">Review Decision</Label>
+              <Label htmlFor="review-decision">{t("reviewDialog.decisionLabel")}</Label>
               <Select
                 value={reviewDecision}
                 onValueChange={(val: any) => setReviewDecision(val)}
@@ -738,22 +741,22 @@ export function TaskActionBar({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="approve">Approve Work (Proceed to Release)</SelectItem>
-                  <SelectItem value="reject">Reject & Return for Rework</SelectItem>
+                  <SelectItem value="approve">{t("reviewDialog.approveOption")}</SelectItem>
+                  <SelectItem value="reject">{t("reviewDialog.rejectOption")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             {reviewDecision === "approve" ? (
               <>
-                <blockquote className="rounded-md border-l-2 border-purple-500 bg-purple-50/40 dark:bg-purple-950/20 p-3 text-xs italic text-foreground/90">
-                  &quot;I have reviewed the findings, checklist, test results, and parts used, and verify technical completeness.&quot;
+                <blockquote className="rounded-md border-s-2 border-purple-500 bg-purple-50/40 dark:bg-purple-950/20 p-3 text-xs italic text-foreground/90">
+                  {t("reviewDialog.attestation")}
                 </blockquote>
                 <div className="space-y-1.5">
-                  <Label htmlFor="review-notes">Review Notes (Optional)</Label>
+                  <Label htmlFor="review-notes">{t("reviewDialog.notesLabel")}</Label>
                   <Textarea
                     id="review-notes"
-                    placeholder="Comments regarding technical verification..."
+                    placeholder={t("reviewDialog.notesPlaceholder")}
                     value={reviewNotes}
                     onChange={(e) => setReviewNotes(e.target.value)}
                     rows={2}
@@ -763,11 +766,11 @@ export function TaskActionBar({
             ) : (
               <div className="space-y-1.5">
                 <Label htmlFor="rejection-reason">
-                  Rework Justification <span className="text-destructive">*</span>
+                  {t("reviewDialog.rejectionLabel")} <span className="text-destructive">*</span>
                 </Label>
                 <Textarea
                   id="rejection-reason"
-                  placeholder="Explain why this work was rejected and what specific corrections are needed..."
+                  placeholder={t("reviewDialog.rejectionPlaceholder")}
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
                   rows={3}
@@ -778,26 +781,26 @@ export function TaskActionBar({
 
             <div className="space-y-1.5">
               <Label htmlFor="review-password">
-                Re-Authenticate Password <span className="text-destructive">*</span>
+                {t("reviewDialog.passwordLabel")} <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="review-password"
                 type="password"
-                placeholder="Enter password to sign review"
+                placeholder={t("reviewDialog.passwordPlaceholder")}
                 value={reviewPassword}
                 onChange={(e) => setReviewPassword(e.target.value)}
                 required
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter className="pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setReviewDialogOpen(false)}
                 disabled={isPending}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button
                 type="submit"
@@ -808,8 +811,8 @@ export function TaskActionBar({
                     : "bg-rose-600 hover:bg-rose-700 text-white"
                 }
               >
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
-                {reviewDecision === "approve" ? "Sign & Approve" : "Return for Rework"}
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin me-1.5" /> : null}
+                {reviewDecision === "approve" ? t("reviewDialog.submitApprove") : t("reviewDialog.submitReject")}
               </Button>
             </DialogFooter>
           </form>
@@ -821,21 +824,21 @@ export function TaskActionBar({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-emerald-600" />
-              Authorize Device Release
+              <Sparkles className="h-5 w-5 text-emerald-600 shrink-0" />
+              <span>{t("releaseDialog.title")}</span>
             </DialogTitle>
             <DialogDescription>
-              Authorize return of this medical device to active clinical service and finalize maintenance records.
+              {t("releaseDialog.description")}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleReleaseDevice} className="space-y-4 pt-2">
-            <blockquote className="rounded-md border-l-2 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 text-xs italic text-foreground/90">
-              &quot;I authorize the release of this medical device for clinical use with the specified status.&quot;
+            <blockquote className="rounded-md border-s-2 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 text-xs italic text-foreground/90">
+              {t("releaseDialog.attestation")}
             </blockquote>
 
             <div className="space-y-1.5">
-              <Label htmlFor="release-status">Final Clinical Device Status</Label>
+              <Label htmlFor="release-status">{t("releaseDialog.statusLabel")}</Label>
               <Select
                 value={releaseStatus}
                 onValueChange={(val: any) => setReleaseStatus(val)}
@@ -844,17 +847,17 @@ export function TaskActionBar({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="operational">Operational (Full Clinical Use)</SelectItem>
-                  <SelectItem value="operational_with_limitations">Operational with Limitations</SelectItem>
+                  <SelectItem value="operational">{t("releaseDialog.operationalOption")}</SelectItem>
+                  <SelectItem value="operational_with_limitations">{t("releaseDialog.limitedOption")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="release-notes">Release Notes / Clinical Guidance (Optional)</Label>
+              <Label htmlFor="release-notes">{t("releaseDialog.notesLabel")}</Label>
               <Textarea
                 id="release-notes"
-                placeholder="Guidance for clinical operators upon return..."
+                placeholder={t("releaseDialog.notesPlaceholder")}
                 value={releaseNotes}
                 onChange={(e) => setReleaseNotes(e.target.value)}
                 rows={2}
@@ -863,30 +866,30 @@ export function TaskActionBar({
 
             <div className="space-y-1.5">
               <Label htmlFor="release-password">
-                Re-Authenticate Password <span className="text-destructive">*</span>
+                {t("releaseDialog.passwordLabel")} <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="release-password"
                 type="password"
-                placeholder="Enter password to authorize release"
+                placeholder={t("releaseDialog.passwordPlaceholder")}
                 value={releasePassword}
                 onChange={(e) => setReleasePassword(e.target.value)}
                 required
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter className="pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setReleaseDialogOpen(false)}
                 disabled={isPending}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={isPending} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
-                Sign & Release Device
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin me-1.5" /> : null}
+                {t("releaseDialog.submit")}
               </Button>
             </DialogFooter>
           </form>
@@ -898,22 +901,22 @@ export function TaskActionBar({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
-              <Ban className="h-5 w-5" />
-              Cancel Maintenance Task
+              <Ban className="h-5 w-5 shrink-0" />
+              <span>{t("cancelDialog.title")}</span>
             </DialogTitle>
             <DialogDescription>
-              Are you sure you want to cancel this maintenance work order? This action is audited and cannot be undone.
+              {t("cancelDialog.description")}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCancelTask} className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <Label htmlFor="cancel-reason">
-                Cancellation Reason <span className="text-destructive">*</span>
+                {t("cancelDialog.reasonLabel")} <span className="text-destructive">*</span>
               </Label>
               <Textarea
                 id="cancel-reason"
-                placeholder="Provide a detailed explanation for cancelling this task (min 10 characters)..."
+                placeholder={t("cancelDialog.reasonPlaceholder")}
                 value={cancellationReason}
                 onChange={(e) => setCancellationReason(e.target.value)}
                 rows={3}
@@ -921,18 +924,18 @@ export function TaskActionBar({
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter className="pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setCancelDialogOpen(false)}
                 disabled={isPending}
               >
-                Keep Task
+                {t("cancelDialog.keep")}
               </Button>
               <Button type="submit" disabled={isPending} variant="destructive">
-                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
-                Confirm Cancellation
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin me-1.5" /> : null}
+                {t("cancelDialog.submit")}
               </Button>
             </DialogFooter>
           </form>

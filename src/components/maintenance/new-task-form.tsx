@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 
 interface DeviceOption {
   id: string
@@ -44,6 +45,9 @@ export function NewTaskForm({
   engineers: EngineerOption[]
   templates: TemplateOption[]
 }) {
+  const t = useTranslations("maintenance.forms")
+  const tTypes = useTranslations("maintenance.typeBadges")
+  const tPrio = useTranslations("maintenance.priorityBadges")
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -64,11 +68,11 @@ export function NewTaskForm({
     setError("")
 
     if (!selectedDevice) {
-      setError("Please select a medical device.")
+      setError(t("selectDeviceError"))
       return
     }
     if (title.trim().length < 5) {
-      setError("Work order title must be at least 5 characters.")
+      setError(t("newTask.titleMinError"))
       return
     }
 
@@ -89,16 +93,16 @@ export function NewTaskForm({
       })
 
       if (res?.success && res.data) {
-        toast.success("Work order created.")
+        toast.success(t("newTask.createdToast"))
         router.push(`/maintenance/tasks/${res.data.id}`)
         router.refresh()
       } else {
-        const msg = (res as any)?.error || "Failed to create work order"
+        const msg = (res as any)?.error || t("newTask.createFailed")
         setError(msg)
         toast.error(msg)
       }
     } catch (err: any) {
-      const msg = err?.message || "Failed to create work order"
+      const msg = err?.message || t("newTask.createFailed")
       setError(msg)
       toast.error(msg)
     } finally {
@@ -109,13 +113,13 @@ export function NewTaskForm({
   return (
     <div className="space-y-6 max-w-4xl">
       <PageHeader
-        title="Create Work Order"
-        description="Open a preventive, corrective, inspection, or calibration maintenance work order"
+        title={t("newTask.pageTitle")}
+        description={t("newTask.pageDesc")}
       >
         <Button asChild variant="outline" size="sm">
           <Link href="/maintenance/tasks">
             <ArrowLeft className="w-4 h-4 me-1.5 rtl:rotate-180" />
-            Back to Work Orders
+            {t("newTask.backToTasks")}
           </Link>
         </Button>
       </PageHeader>
@@ -130,11 +134,11 @@ export function NewTaskForm({
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Work Order Details</CardTitle>
+              <CardTitle className="text-base">{t("newTask.detailsCard")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="deviceId">Device *</Label>
+                <Label htmlFor="deviceId">{t("newTask.deviceLabel")}</Label>
                 <select
                   id="deviceId"
                   required
@@ -142,7 +146,7 @@ export function NewTaskForm({
                   onChange={(e) => setDeviceId(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="">Select a device...</option>
+                  <option value="">{t("selectDevicePlaceholder")}</option>
                   {devices.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} ({d.assetNumber}){d.departmentName ? ` — ${d.departmentName}` : ""}
@@ -152,32 +156,32 @@ export function NewTaskForm({
               </div>
 
               <div>
-                <Label htmlFor="title">Title *</Label>
+                <Label htmlFor="title">{t("newTask.titleLabel")}</Label>
                 <Input
                   id="title"
                   required
                   minLength={5}
-                  placeholder="e.g. Annual Electrical Safety & Calibration Check"
+                  placeholder={t("newTask.titlePlaceholder")}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </div>
 
               <div>
-                <Label htmlFor="maintenanceType">Maintenance Type *</Label>
+                <Label htmlFor="maintenanceType">{t("newTask.typeLabel")}</Label>
                 <select
                   id="maintenanceType"
                   value={maintenanceType}
                   onChange={(e) => setMaintenanceType(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="corrective_maintenance">Corrective Maintenance</option>
-                  <option value="preventive_maintenance">Preventive Maintenance</option>
-                  <option value="calibration">Calibration</option>
-                  <option value="electrical_safety_testing">Electrical Safety Testing</option>
-                  <option value="performance_testing">Performance Testing</option>
-                  <option value="inspection">Inspection</option>
-                  <option value="troubleshooting">Troubleshooting</option>
+                  <option value="corrective_maintenance">{tTypes("corrective_maintenance")}</option>
+                  <option value="preventive_maintenance">{tTypes("preventive_maintenance")}</option>
+                  <option value="calibration">{tTypes("calibration")}</option>
+                  <option value="electrical_safety_testing">{tTypes("electrical_safety_testing")}</option>
+                  <option value="performance_testing">{tTypes("performance_testing")}</option>
+                  <option value="inspection">{tTypes("inspection")}</option>
+                  <option value="troubleshooting">{tTypes("troubleshooting")}</option>
                 </select>
               </div>
             </CardContent>
@@ -185,33 +189,33 @@ export function NewTaskForm({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Assignment &amp; Schedule</CardTitle>
+              <CardTitle className="text-base">{t("newTask.assignmentCard")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="priorityCode">Priority *</Label>
+                <Label htmlFor="priorityCode">{t("newTask.priorityLabel")}</Label>
                 <select
                   id="priorityCode"
                   value={priorityCode}
                   onChange={(e) => setPriorityCode(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="p1_critical">P1 Critical</option>
-                  <option value="p2_high">P2 High</option>
-                  <option value="p3_normal">P3 Normal</option>
-                  <option value="p4_low">P4 Low</option>
+                  <option value="p1_critical">{tPrio("p1_critical")}</option>
+                  <option value="p2_high">{tPrio("p2_high")}</option>
+                  <option value="p3_normal">{tPrio("p3_normal")}</option>
+                  <option value="p4_low">{tPrio("p4_low")}</option>
                 </select>
               </div>
 
               <div>
-                <Label htmlFor="assignedEngineerUserId">Assign Engineer</Label>
+                <Label htmlFor="assignedEngineerUserId">{t("newTask.assignEngineer")}</Label>
                 <select
                   id="assignedEngineerUserId"
                   value={assignedEngineerUserId}
                   onChange={(e) => setAssignedEngineerUserId(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="">Unassigned (Draft)</option>
+                  <option value="">{t("newTask.unassignedDraft")}</option>
                   {engineers.map((eng) => (
                     <option key={eng.id} value={eng.id}>
                       {eng.fullName}
@@ -221,7 +225,7 @@ export function NewTaskForm({
               </div>
 
               <div>
-                <Label htmlFor="dueDate">Due Date</Label>
+                <Label htmlFor="dueDate">{t("newTask.dueDate")}</Label>
                 <Input
                   id="dueDate"
                   type="date"
@@ -232,14 +236,14 @@ export function NewTaskForm({
 
               {templates.length > 0 && (
                 <div>
-                  <Label htmlFor="checklistTemplateVersionId">Checklist Template (Optional)</Label>
+                  <Label htmlFor="checklistTemplateVersionId">{t("checklistTemplateOptional")}</Label>
                   <select
                     id="checklistTemplateVersionId"
                     value={checklistTemplateVersionId}
                     onChange={(e) => setChecklistTemplateVersionId(e.target.value)}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                   >
-                    <option value="">None</option>
+                    <option value="">{t("noneOption")}</option>
                     {templates.map((tpl) => (
                       <option key={tpl.activeVersionId} value={tpl.activeVersionId}>
                         {tpl.name}
@@ -254,13 +258,13 @@ export function NewTaskForm({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Work Instructions / Scope</CardTitle>
+            <CardTitle className="text-base">{t("newTask.instructionsCard")}</CardTitle>
           </CardHeader>
           <CardContent>
             <Textarea
               id="description"
               rows={3}
-              placeholder="Describe the work to be performed..."
+              placeholder={t("newTask.instructionsPlaceholder")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
@@ -269,15 +273,15 @@ export function NewTaskForm({
 
         <div className="flex justify-end gap-3">
           <Button type="button" variant="outline" onClick={() => router.back()}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button type="submit" disabled={loading || devices.length === 0}>
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 me-2 animate-spin" /> Creating...
+                <Loader2 className="w-4 h-4 me-2 animate-spin" /> {t("newTask.creating")}
               </>
             ) : (
-              "Create Work Order"
+              t("newTask.submit")
             )}
           </Button>
         </div>

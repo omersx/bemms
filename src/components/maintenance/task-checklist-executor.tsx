@@ -7,6 +7,7 @@ import { saveChecklistProgress } from "@/lib/actions/checklists"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Loader2, Save } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 interface ChecklistRowInput {
   id: string
@@ -27,6 +28,7 @@ export function TaskChecklistExecutor({
   taskId: string
   rows: ChecklistRowInput[]
 }) {
+  const t = useTranslations("maintenance.checklistExecutor")
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [values, setValues] = useState<
@@ -60,7 +62,7 @@ export function TaskChecklistExecutor({
       .filter(Boolean) as any[]
 
     if (itemsToSave.length === 0) {
-      toast.error("Record at least one checklist item before saving.")
+      toast.error(t("errAtLeastOne"))
       return
     }
 
@@ -68,7 +70,7 @@ export function TaskChecklistExecutor({
       (i) => i.resultCode === "failed" && !i.notes
     )
     if (missingFailureNotes) {
-      toast.error("Failed checklist items require explanatory notes.")
+      toast.error(t("errFailureNoteRequired"))
       return
     }
 
@@ -76,13 +78,13 @@ export function TaskChecklistExecutor({
     try {
       const res = await saveChecklistProgress(taskId, { items: itemsToSave })
       if (res?.success) {
-        toast.success("Checklist results saved.")
+        toast.success(t("savedSuccess"))
         router.refresh()
       } else {
-        toast.error((res as any)?.error || "Failed to save checklist results")
+        toast.error((res as any)?.error || t("saveFailed"))
       }
     } catch {
-      toast.error("Failed to save checklist results")
+      toast.error(t("saveFailed"))
     } finally {
       setSaving(false)
     }
@@ -92,11 +94,11 @@ export function TaskChecklistExecutor({
     <div className="p-4 border-t bg-muted/20 space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Record Checklist Execution
+          {t("title")}
         </p>
         <Button size="sm" onClick={handleSave} disabled={saving} className="gap-1.5">
           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-          Save Checklist Results
+          {t("saveButton")}
         </Button>
       </div>
 
@@ -113,7 +115,7 @@ export function TaskChecklistExecutor({
               </div>
               <div className="sm:col-span-2">
                 <select
-                  aria-label={`Result for ${row.label}`}
+                  aria-label={t("resultAria", { label: row.label })}
                   value={val.resultCode}
                   onChange={(e) =>
                     setValues((prev) => ({
@@ -123,16 +125,16 @@ export function TaskChecklistExecutor({
                   }
                   className="w-full rounded border border-input bg-background px-2 py-1.5 text-xs"
                 >
-                  <option value="">Pending...</option>
-                  <option value="passed">Passed</option>
-                  <option value="failed">Failed</option>
-                  <option value="not_applicable">N/A</option>
-                  <option value="requires_follow_up">Follow-up</option>
+                  <option value="">{t("pendingOption")}</option>
+                  <option value="passed">{t("passedOption")}</option>
+                  <option value="failed">{t("failedOption")}</option>
+                  <option value="not_applicable">{t("naOption")}</option>
+                  <option value="requires_follow_up">{t("followUpOption")}</option>
                 </select>
               </div>
               <div className="sm:col-span-2">
                 <Input
-                  placeholder={row.unit ? `Value (${row.unit})` : "Value"}
+                  placeholder={row.unit ? t("valueWithUnit", { unit: row.unit }) : t("valuePlaceholder")}
                   value={val.measuredValue}
                   onChange={(e) =>
                     setValues((prev) => ({
@@ -145,7 +147,7 @@ export function TaskChecklistExecutor({
               </div>
               <div className="sm:col-span-3">
                 <Input
-                  placeholder={val.resultCode === "failed" ? "Failure note (required)" : "Notes"}
+                  placeholder={val.resultCode === "failed" ? t("failureNotePlaceholder") : t("notesPlaceholder")}
                   value={val.notes}
                   onChange={(e) =>
                     setValues((prev) => ({

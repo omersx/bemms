@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { hasRole } from "@/lib/auth/rbac"
 import { AccessDenied } from "@/components/shared/access-denied"
 import { NewChecklistForm } from "@/components/maintenance/new-checklist-form"
+import { getTranslations } from "next-intl/server"
 
 export const dynamic = "force-dynamic"
 
@@ -19,7 +20,8 @@ export default async function NewChecklistTemplatePage() {
   }
 
   if (!user.organizationId) {
-    return <div className="p-8 text-center text-muted-foreground">No organization assigned to user.</div>
+    const t = await getTranslations("maintenance.taskDetail")
+    return <div className="p-8 text-center text-muted-foreground">{t("noOrgAssigned")}</div>
   }
 
   return <NewChecklistForm organizationId={user.organizationId} />

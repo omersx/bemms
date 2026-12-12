@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 
 interface DeviceOption {
   id: string
@@ -44,6 +45,9 @@ export function NewPlanForm({
   engineers: EngineerOption[]
   templates: TemplateOption[]
 }) {
+  const t = useTranslations("maintenance.forms")
+  const tTypes = useTranslations("maintenance.typeBadges")
+  const tUnits = useTranslations("maintenance.plansPage.units")
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -68,7 +72,7 @@ export function NewPlanForm({
     setError("")
 
     if (!selectedDevice) {
-      setError("Please select a medical device.")
+      setError(t("selectDeviceError"))
       return
     }
 
@@ -92,16 +96,16 @@ export function NewPlanForm({
       })
 
       if (res?.success) {
-        toast.success("Preventive maintenance plan created.")
+        toast.success(t("newPlan.createdToast"))
         router.push("/maintenance/plans")
         router.refresh()
       } else {
-        const msg = (res as any)?.error || "Failed to create PM plan"
+        const msg = (res as any)?.error || t("newPlan.createFailed")
         setError(msg)
         toast.error(msg)
       }
     } catch (err: any) {
-      const msg = err?.message || "Failed to create PM plan"
+      const msg = err?.message || t("newPlan.createFailed")
       setError(msg)
       toast.error(msg)
     } finally {
@@ -112,13 +116,13 @@ export function NewPlanForm({
   return (
     <div className="space-y-6 max-w-4xl">
       <PageHeader
-        title="New Preventive Maintenance Plan"
-        description="Schedule recurring PM, calibration, or safety testing for an inventory device"
+        title={t("newPlan.pageTitle")}
+        description={t("newPlan.pageDesc")}
       >
         <Button asChild variant="outline" size="sm">
           <Link href="/maintenance/plans">
             <ArrowLeft className="w-4 h-4 me-1.5 rtl:rotate-180" />
-            Back to Plans
+            {t("newPlan.backToPlans")}
           </Link>
         </Button>
       </PageHeader>
@@ -133,11 +137,11 @@ export function NewPlanForm({
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Equipment &amp; Plan Details</CardTitle>
+              <CardTitle className="text-base">{t("newPlan.detailsCard")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="deviceId">Device *</Label>
+                <Label htmlFor="deviceId">{t("newPlan.deviceLabel")}</Label>
                 <select
                   id="deviceId"
                   required
@@ -145,7 +149,7 @@ export function NewPlanForm({
                   onChange={(e) => setDeviceId(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="">Select a device...</option>
+                  <option value="">{t("selectDevicePlaceholder")}</option>
                   {devices.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} ({d.assetNumber}){d.departmentName ? ` — ${d.departmentName}` : ""}
@@ -155,40 +159,40 @@ export function NewPlanForm({
               </div>
 
               <div>
-                <Label htmlFor="title">Plan Title</Label>
+                <Label htmlFor="title">{t("newPlan.planTitle")}</Label>
                 <Input
                   id="title"
-                  placeholder="e.g. Quarterly ICU Ventilator PM & Calibration"
+                  placeholder={t("newPlan.planTitlePlaceholder")}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </div>
 
               <div>
-                <Label htmlFor="planTypeCode">Maintenance Type *</Label>
+                <Label htmlFor="planTypeCode">{t("newPlan.typeLabel")}</Label>
                 <select
                   id="planTypeCode"
                   value={planTypeCode}
                   onChange={(e) => setPlanTypeCode(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="preventive_maintenance">Preventive Maintenance (PM)</option>
-                  <option value="calibration">Calibration</option>
-                  <option value="electrical_safety_testing">Electrical Safety Testing</option>
-                  <option value="performance_testing">Performance Testing</option>
-                  <option value="inspection">Routine Inspection</option>
+                  <option value="preventive_maintenance">{tTypes("preventive_maintenance")}</option>
+                  <option value="calibration">{tTypes("calibration")}</option>
+                  <option value="electrical_safety_testing">{tTypes("electrical_safety_testing")}</option>
+                  <option value="performance_testing">{tTypes("performance_testing")}</option>
+                  <option value="inspection">{tTypes("inspection")}</option>
                 </select>
               </div>
 
               <div>
-                <Label htmlFor="assignedEngineerUserId">Default Assigned Engineer</Label>
+                <Label htmlFor="assignedEngineerUserId">{t("newPlan.defaultEngineer")}</Label>
                 <select
                   id="assignedEngineerUserId"
                   value={assignedEngineerUserId}
                   onChange={(e) => setAssignedEngineerUserId(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                 >
-                  <option value="">Unassigned (assign on generation)</option>
+                  <option value="">{t("newPlan.unassignedGen")}</option>
                   {engineers.map((eng) => (
                     <option key={eng.id} value={eng.id}>
                       {eng.fullName}
@@ -201,12 +205,12 @@ export function NewPlanForm({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Recurrence &amp; Schedule</CardTitle>
+              <CardTitle className="text-base">{t("newPlan.scheduleCard")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label htmlFor="frequencyInterval">Every *</Label>
+                  <Label htmlFor="frequencyInterval">{t("newPlan.everyLabel")}</Label>
                   <Input
                     id="frequencyInterval"
                     type="number"
@@ -217,23 +221,23 @@ export function NewPlanForm({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="frequencyUnit">Unit *</Label>
+                  <Label htmlFor="frequencyUnit">{t("newPlan.unitLabel")}</Label>
                   <select
                     id="frequencyUnit"
                     value={frequencyUnit}
                     onChange={(e) => setFrequencyUnit(e.target.value)}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                   >
-                    <option value="days">Days</option>
-                    <option value="weeks">Weeks</option>
-                    <option value="months">Months</option>
-                    <option value="years">Years</option>
+                    <option value="days">{tUnits("days")}</option>
+                    <option value="weeks">{tUnits("weeks")}</option>
+                    <option value="months">{tUnits("months")}</option>
+                    <option value="years">{tUnits("years")}</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <Label htmlFor="startBaselineDate">First Due Date *</Label>
+                <Label htmlFor="startBaselineDate">{t("newPlan.firstDueDate")}</Label>
                 <Input
                   id="startBaselineDate"
                   type="date"
@@ -245,7 +249,7 @@ export function NewPlanForm({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label htmlFor="leadTimeDays">Lead Time (Days) *</Label>
+                  <Label htmlFor="leadTimeDays">{t("newPlan.leadTimeDays")}</Label>
                   <Input
                     id="leadTimeDays"
                     type="number"
@@ -256,29 +260,29 @@ export function NewPlanForm({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="calculationMethod">Schedule Basis *</Label>
+                  <Label htmlFor="calculationMethod">{t("newPlan.scheduleBasis")}</Label>
                   <select
                     id="calculationMethod"
                     value={calculationMethod}
                     onChange={(e) => setCalculationMethod(e.target.value)}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                   >
-                    <option value="fixed_calendar">Fixed Calendar</option>
-                    <option value="completion_based">Completion Based</option>
+                    <option value="fixed_calendar">{t("newPlan.fixedCalendar")}</option>
+                    <option value="completion_based">{t("newPlan.completionBased")}</option>
                   </select>
                 </div>
               </div>
 
               {templates.length > 0 && (
                 <div>
-                  <Label htmlFor="checklistTemplateVersionId">Checklist Template (Optional)</Label>
+                  <Label htmlFor="checklistTemplateVersionId">{t("checklistTemplateOptional")}</Label>
                   <select
                     id="checklistTemplateVersionId"
                     value={checklistTemplateVersionId}
                     onChange={(e) => setChecklistTemplateVersionId(e.target.value)}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                   >
-                    <option value="">None</option>
+                    <option value="">{t("noneOption")}</option>
                     {templates.map((tpl) => (
                       <option key={tpl.activeVersionId} value={tpl.activeVersionId}>
                         {tpl.name}
@@ -293,13 +297,13 @@ export function NewPlanForm({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Procedure Notes / Instructions</CardTitle>
+            <CardTitle className="text-base">{t("newPlan.instructionsCard")}</CardTitle>
           </CardHeader>
           <CardContent>
             <Textarea
               id="instructions"
               rows={3}
-              placeholder="Optional PM procedure notes, safety precautions, or calibration tolerances..."
+              placeholder={t("newPlan.instructionsPlaceholder")}
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
             />
@@ -308,15 +312,15 @@ export function NewPlanForm({
 
         <div className="flex justify-end gap-3">
           <Button type="button" variant="outline" onClick={() => router.back()}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button type="submit" disabled={loading || devices.length === 0}>
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 me-2 animate-spin" /> Creating Plan...
+                <Loader2 className="w-4 h-4 me-2 animate-spin" /> {t("newPlan.creating")}
               </>
             ) : (
-              "Create PM Plan"
+              t("newPlan.submit")
             )}
           </Button>
         </div>
