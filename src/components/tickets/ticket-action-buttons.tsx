@@ -219,7 +219,7 @@ function ResolveDialog({ ticketId, hasDevice, ticketNumber }: { ticketId: string
           {t("button")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -746,7 +746,7 @@ function UpdateDeviceStatusDialog({
           {t("button")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Wrench className="w-5 h-5 text-slate-700 dark:text-slate-300" />

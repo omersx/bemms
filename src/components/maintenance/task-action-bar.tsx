@@ -534,7 +534,7 @@ export function TaskActionBar({
 
       {/* ── 2. Dialog: Complete Work ───────────────────────────────────────── */}
       <Dialog open={completeDialogOpen} onOpenChange={setCompleteDialogOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Complete Maintenance Work</DialogTitle>
             <DialogDescription>
