@@ -204,13 +204,13 @@ function CreateTicketContent() {
     const deptId = device?.departmentId || selectedDepartmentId || orgDefaults?.defaultDepartmentId;
 
     if (!orgId || !hospId || !deptId) {
-      setError("Please ensure hospital and department are selected.");
+      setError(isArabic ? "يرجى التأكد من تحديد المستشفى والقسم." : "Please ensure hospital and department are selected.");
       setLoading(false);
       return;
     }
 
     if (!title.trim() || title.trim().length < 5) {
-      setError("Please provide a descriptive problem title (at least 5 characters).");
+      setError(isArabic ? "يرجى كتابة عنوان وصفي واضح للمشكلة (5 أحرف على الأقل)." : "Please provide a descriptive problem title (at least 5 characters).");
       setLoading(false);
       return;
     }
@@ -236,7 +236,7 @@ function CreateTicketContent() {
     if (result?.success && (result as any).data?.id) {
       router.push(`/tickets/${(result as any).data.id}`);
     } else {
-      setError((result as any)?.error || "Failed to create ticket. Please check the fields and try again.");
+      setError((result as any)?.error || (isArabic ? "فشل في إنشاء البلاغ. يرجى التحقق من الحقول والمحاولة مجدداً." : "Failed to create ticket. Please check the fields and try again."));
       setLoading(false);
     }
   };
@@ -249,13 +249,13 @@ function CreateTicketContent() {
     device?.hospital?.name ||
     orgDefaults?.hospitals.find((h) => h.id === selectedHospitalId)?.name ||
     orgDefaults?.defaultHospitalName ||
-    "General Hospital";
+    (isArabic ? "المستشفى العام" : "General Hospital");
 
   const currentDepartmentName =
     device?.department?.name ||
     orgDefaults?.departments.find((d) => d.id === selectedDepartmentId)?.name ||
     orgDefaults?.defaultDepartmentName ||
-    "Clinical Department";
+    (isArabic ? "القسم السريري" : "Clinical Department");
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto pb-12">
@@ -305,8 +305,15 @@ function CreateTicketContent() {
               <div>
                 <h3 className="text-lg font-bold text-foreground">{device.name}</h3>
                 <p className="text-xs text-muted-foreground font-mono">
-                  Asset Tag: <span className="font-semibold text-foreground">{device.assetNumber}</span>
-                  {device.serialNumber && ` · Serial: ${device.serialNumber}`}
+                  {isArabic ? "رقم الأصل:" : "Asset Tag:"}{" "}
+                  <span dir="ltr" className="font-semibold text-foreground inline-block">{device.assetNumber}</span>
+                  {device.serialNumber && (
+                    <>
+                      {" · "}
+                      {isArabic ? "الرقم التسلسلي:" : "Serial:"}{" "}
+                      <span dir="ltr" className="inline-block">{device.serialNumber}</span>
+                    </>
+                  )}
                 </p>
               </div>
               {!prefilledDeviceId && (
@@ -370,12 +377,12 @@ function CreateTicketContent() {
                     key={dev.id}
                     type="button"
                     onClick={() => handleSelectDevice(dev)}
-                    className="w-full text-left p-3 hover:bg-muted/70 transition flex items-center justify-between gap-3"
+                    className="w-full text-start p-3 hover:bg-muted/70 transition flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="font-medium text-sm text-foreground truncate">{dev.name}</p>
                       <p className="text-xs text-muted-foreground font-mono">
-                        Asset #{dev.assetNumber} · {dev.department?.name || "Dept"} · {dev.location?.name || "Room"}
+                        {isArabic ? "رقم الأصل" : "Asset"} #<span dir="ltr" className="inline-block">{dev.assetNumber}</span> · {dev.department?.name || (isArabic ? "القسم" : "Dept")} · {dev.location?.name || (isArabic ? "الغرفة" : "Room")}
                       </p>
                     </div>
                     <DeviceStatusBadge status={dev.currentStatusCode} />
@@ -393,18 +400,19 @@ function CreateTicketContent() {
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-foreground">
-                      Assigned Location: {currentDepartmentName} · {currentHospitalName}
+                      {isArabic ? "الموقع المعيّن:" : "Assigned Location:"} {currentDepartmentName} · {currentHospitalName}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Pre-assigned from your user profile — no manual entry required.
+                      {isArabic ? "تم تعيينه تلقائياً من ملفك الوظيفي — لا يلزم الإدخال اليدوي." : "Pre-assigned from your user profile — no manual entry required."}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                   <Button asChild variant="outline" size="sm" className="h-7 text-xs px-2.5">
-                    <Link href="/my-department">
-                      Browse Department Equipment →
+                    <Link href="/my-department" className="inline-flex items-center gap-1">
+                      <span>{isArabic ? "استعراض أجهزة القسم" : "Browse Department Equipment"}</span>
+                      <span className="rtl:rotate-180 inline-block">→</span>
                     </Link>
                   </Button>
                   {orgDefaults?.isElevatedUser && (
@@ -415,7 +423,9 @@ function CreateTicketContent() {
                       onClick={() => setShowLocationOverride(!showLocationOverride)}
                       className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground"
                     >
-                      {showLocationOverride ? "Lock Location" : "Change (Admin)"}
+                      {showLocationOverride
+                        ? (isArabic ? "قفل الموقع" : "Lock Location")
+                        : (isArabic ? "تغيير (مدير)" : "Change (Admin)")}
                     </Button>
                   )}
                 </div>
@@ -424,31 +434,33 @@ function CreateTicketContent() {
               {/* Only shown if elevated admin explicitly opens the switcher */}
               {orgDefaults?.isElevatedUser && showLocationOverride && (
                 <div className="p-3.5 rounded-xl border bg-background space-y-3">
-                  <p className="text-xs font-semibold text-muted-foreground">Administrative Location Override:</p>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {isArabic ? "تجاوز وتحديد الموقع إدارياً:" : "Administrative Location Override:"}
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <Label htmlFor="hosp-select" className="text-xs">Hospital</Label>
+                      <Label htmlFor="hosp-select" className="text-xs">{isArabic ? "المستشفى" : "Hospital"}</Label>
                       <select
                         id="hosp-select"
                         value={selectedHospitalId}
                         onChange={(e) => setSelectedHospitalId(e.target.value)}
                         className="w-full mt-1 rounded-lg border border-input bg-background px-3 py-2 text-sm"
                       >
-                        <option value="">Select hospital...</option>
+                        <option value="">{isArabic ? "اختر المستشفى..." : "Select hospital..."}</option>
                         {orgDefaults?.hospitals.map((h) => (
                           <option key={h.id} value={h.id}>{h.name}</option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <Label htmlFor="dept-select" className="text-xs">Department</Label>
+                      <Label htmlFor="dept-select" className="text-xs">{isArabic ? "القسم" : "Department"}</Label>
                       <select
                         id="dept-select"
                         value={selectedDepartmentId}
                         onChange={(e) => setSelectedDepartmentId(e.target.value)}
                         className="w-full mt-1 rounded-lg border border-input bg-background px-3 py-2 text-sm"
                       >
-                        <option value="">Select department...</option>
+                        <option value="">{isArabic ? "اختر القسم..." : "Select department..."}</option>
                         {availableDepts.map((d) => (
                           <option key={d.id} value={d.id}>{d.name}</option>
                         ))}
@@ -471,10 +483,14 @@ function CreateTicketContent() {
               <div className="space-y-2 flex-1 min-w-0">
                 <div>
                   <h4 className="font-semibold text-sm text-amber-900 dark:text-amber-200">
-                    Active Ticket Open on this Device ({activeTickets.length})
+                    {isArabic
+                      ? `توجد تذكرة نشطة مفتوحة على هذا الجهاز (${activeTickets.length})`
+                      : `Active Ticket Open on this Device (${activeTickets.length})`}
                   </h4>
-                  <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
-                    Engineering is already tracking an issue for this equipment. You can comment on the active ticket instead of creating a duplicate.
+                  <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5 leading-relaxed">
+                    {isArabic
+                      ? "يقوم فريق الهندسة الطبية حالياً بمتابعة عطل مسجل لهذا الجهاز. يمكنك التعليق على التذكرة النشطة أو متابعتها بدلاً من إنشاء بلاغ مكرر."
+                      : "Engineering is already tracking an issue for this equipment. You can comment on the active ticket instead of creating a duplicate."}
                   </p>
                 </div>
                 <div className="space-y-1.5">
@@ -484,13 +500,13 @@ function CreateTicketContent() {
                       className="flex items-center justify-between p-2 rounded-lg bg-card/80 border border-amber-200 dark:border-amber-900 text-xs gap-2"
                     >
                       <div className="truncate">
-                        <span className="font-mono font-bold">{t.ticketNumber}</span>: {t.title}
+                        <span dir="ltr" className="font-mono font-bold inline-block">{t.ticketNumber}</span>: {t.title}
                       </div>
                       <Link
                         href={`/tickets/${t.id}`}
                         className="font-semibold text-primary hover:underline flex items-center gap-1 shrink-0"
                       >
-                        View Ticket
+                        {isArabic ? "عرض التذكرة" : "View Ticket"}
                         <ExternalLink className="w-3 h-3" />
                       </Link>
                     </div>
