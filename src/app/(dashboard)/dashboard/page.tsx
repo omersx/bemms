@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 
+export const dynamic = 'force-dynamic';
+
 function formatGreetingName(fullName?: string | null): string {
   if (!fullName) return 'there';
   const clean = fullName.trim().replace(/\s+/g, ' ');
@@ -65,12 +67,24 @@ export default async function DashboardPage() {
   const isAdmin = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN');
   const isStaff = hasRole(roles, 'STAFF', 'DEPT_MGR');
 
-  const t = await getTranslations('dashboard');
+  const [t, tCommon] = await Promise.all([
+    getTranslations('dashboard'),
+    getTranslations('common'),
+  ]);
 
   const [stats, staffDeptStats] = await Promise.all([
     getDashboardStats(),
     isStaff ? getStaffDepartmentStats() : Promise.resolve(null),
   ]);
+
+  const roleLabels = roles
+    .map((r) => {
+      const key = `roleCodes.${r}`;
+      return typeof (tCommon as any).has === 'function' && (tCommon as any).has(key)
+        ? tCommon(key as any)
+        : r.replace(/_/g, ' ');
+    })
+    .join(' · ');
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -80,7 +94,7 @@ export default async function DashboardPage() {
           {t('welcomeBack', { name: displayName })}
         </h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          {roles.map(r => r.replace(/_/g, ' ')).join(' · ')}
+          {roleLabels}
         </p>
       </div>
 
@@ -146,19 +160,22 @@ async function StaffDashboard({
             <MessageCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <h4 className="font-semibold text-sm text-amber-900 dark:text-amber-200">
-                Action Required: Response Requested ({responseNeededTickets.length})
+                {t('responseRequired.title', { count: responseNeededTickets.length })}
               </h4>
               <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
-                Biomedical Engineering needs additional information from you regarding reported issues.
+                {t('responseRequired.description')}
               </p>
               <div className="mt-2 space-y-1">
-                {responseNeededTickets.map((t: any) => (
+                {responseNeededTickets.map((ticket: any) => (
                   <Link
-                    key={t.id}
-                    href={`/tickets/${t.id}`}
+                    key={ticket.id}
+                    href={`/tickets/${ticket.id}`}
                     className="block p-2 rounded-lg bg-card/80 border border-amber-200 dark:border-amber-800 text-xs hover:border-amber-400 transition"
                   >
-                    <span className="font-mono font-bold">{t.ticketNumber}</span>: {t.title} → Tap to reply
+                    <span dir="ltr" className="font-mono font-bold inline-block">{ticket.ticketNumber}</span>: {ticket.title}{' '}
+                    <span className="inline-flex items-center gap-1 font-medium text-primary">
+                      <span className="rtl:rotate-180 inline-block">→</span> {t('responseRequired.tapToReply')}
+                    </span>
                   </Link>
                 ))}
               </div>
@@ -177,6 +194,7 @@ async function StaffDashboard({
         tickets={myTickets}
         title={t('recentTickets.title')}
         emptyMessage={t('recentTickets.noTickets')}
+        variant="staff"
       />
 
       {/* Stats row - scoped to staff's department */}
@@ -261,8 +279,8 @@ async function BMEDashboard({ stats, t }: { stats: any; t: any }) {
             reportedAt: a.date || new Date(),
             deviceName: a.deviceName,
           }))}
-        title="My Assigned Tickets"
-        emptyMessage="No assigned tickets."
+        title={t('recentTickets.assignedTickets')}
+        emptyMessage={t('recentTickets.noAssignedTickets')}
       />
 
       {/* Maintenance Due */}
@@ -278,14 +296,14 @@ async function BMEDashboard({ stats, t }: { stats: any; t: any }) {
             deviceName: a.deviceName,
             maintenanceType: 'preventive_maintenance',
           }))}
-        title="My Maintenance Tasks"
+        title={t('bmeLists.myMaintenanceTasks')}
       />
 
       {/* Awaiting Review */}
       {review.length > 0 && (
         <MaintenanceDueList
           tasks={review}
-          title={`Awaiting Review (${review.length})`}
+          title={t('bmeLists.awaitingReviewCount', { count: review.length })}
         />
       )}
 
@@ -377,8 +395,8 @@ async function ManagerDashboard({ stats, t }: { stats: any; t: any }) {
       {triage.length > 0 && (
         <TicketListCompact
           tickets={triage}
-          title="Triage Queue"
-          emptyMessage="All tickets have been triaged."
+          title={t('recentTickets.triageQueue')}
+          emptyMessage={t('recentTickets.allTriaged')}
         />
       )}
 
@@ -386,7 +404,7 @@ async function ManagerDashboard({ stats, t }: { stats: any; t: any }) {
       {review.length > 0 && (
         <MaintenanceDueList
           tasks={review}
-          title="Awaiting Review / Release"
+          title={t('bmeLists.awaitingReviewRelease')}
         />
       )}
 

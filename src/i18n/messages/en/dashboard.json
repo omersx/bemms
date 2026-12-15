@@ -31,7 +31,21 @@
   "recentTickets": {
     "title": "Recent Tickets",
     "noTickets": "No recent tickets",
-    "viewAll": "View All Tickets"
+    "viewAll": "View All Tickets",
+    "assignedTickets": "My Assigned Tickets",
+    "noAssignedTickets": "No assigned tickets.",
+    "triageQueue": "Triage Queue",
+    "allTriaged": "All tickets have been triaged."
+  },
+  "responseRequired": {
+    "title": "Action Required: Response Requested ({count})",
+    "description": "Biomedical Engineering needs additional information from you regarding reported issues.",
+    "tapToReply": "Tap to reply"
+  },
+  "bmeLists": {
+    "myMaintenanceTasks": "My Maintenance Tasks",
+    "awaitingReviewCount": "Awaiting Review ({count})",
+    "awaitingReviewRelease": "Awaiting Review / Release"
   },
   "maintenanceDue": {
     "title": "Maintenance Due",
@@ -49,8 +63,9 @@
   },
   "availabilityAlerts": {
     "title": "Availability Alerts",
+    "unavailableTitle": "Unavailable Devices",
     "devicesDown": "{count} devices currently unavailable",
-    "allOperational": "All devices operational"
+    "allOperational": "All department devices are operational."
   },
   "roundWidget": {
     "title": "Daily Round",

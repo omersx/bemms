@@ -31,7 +31,21 @@
   "recentTickets": {
     "title": "أحدث التذاكر",
     "noTickets": "لا توجد تذاكر حديثة",
-    "viewAll": "عرض جميع التذاكر"
+    "viewAll": "عرض جميع التذاكر",
+    "assignedTickets": "التذاكر المسندة إليّ",
+    "noAssignedTickets": "لا توجد تذاكر مسندة حالياً.",
+    "triageQueue": "قائمة الفرز الهندسي",
+    "allTriaged": "تم فرز جميع التذاكر الواردة."
+  },
+  "responseRequired": {
+    "title": "مطلوب إجراء: بانتظار ردّك ({count})",
+    "description": "يحتاج فريق الهندسة الطبية إلى معلومات إضافية منك بخصوص البلاغات المقدمة.",
+    "tapToReply": "اضغط للرد"
+  },
+  "bmeLists": {
+    "myMaintenanceTasks": "مهام الصيانة الخاصة بي",
+    "awaitingReviewCount": "بانتظار المراجعة ({count})",
+    "awaitingReviewRelease": "بانتظار المراجعة / الإطلاق"
   },
   "maintenanceDue": {
     "title": "الصيانة المستحقة",
@@ -49,8 +63,9 @@
   },
   "availabilityAlerts": {
     "title": "تنبيهات جاهزية الأجهزة",
+    "unavailableTitle": "الأجهزة غير المتاحة",
     "devicesDown": "{count} أجهزة خارج الخدمة حالياً",
-    "allOperational": "جميع الأجهزة تعمل بكفاءة"
+    "allOperational": "جميع أجهزة القسم تعمل بكفاءة."
   },
   "roundWidget": {
     "title": "الجولة الهندسية اليومية",

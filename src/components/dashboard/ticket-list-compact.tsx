@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { TicketPriorityBadge } from "@/components/tickets/ticket-badges";
+import { TicketPriorityBadge, TicketStatusBadge } from "@/components/tickets/ticket-badges";
+import { StaffStatusLabel } from "@/components/tickets/staff-status-label";
 import { Ticket } from "lucide-react";
 import { useLocale } from "next-intl";
 import { getDateLocale } from "@/lib/utils/date-locale";
+import { cn } from "@/lib/utils";
 
 interface TicketItem {
   id: string;
@@ -22,9 +24,15 @@ interface TicketListCompactProps {
   tickets: TicketItem[];
   title: string;
   emptyMessage: string;
+  variant?: "staff" | "technical";
 }
 
-export function TicketListCompact({ tickets, title, emptyMessage }: TicketListCompactProps) {
+export function TicketListCompact({
+  tickets,
+  title,
+  emptyMessage,
+  variant = "technical",
+}: TicketListCompactProps) {
   const locale = useLocale();
   const dateLocale = getDateLocale(locale);
 
@@ -44,12 +52,28 @@ export function TicketListCompact({ tickets, title, emptyMessage }: TicketListCo
         ) : (
           <div className="space-y-2.5">
             {tickets.map((ticket) => {
+              const isResolvedOrClosed =
+                ticket.statusCode === "resolved" || ticket.statusCode === "closed";
+
               return (
                 <Link key={ticket.id} href={`/tickets/${ticket.id}`} className="block">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors gap-2 min-h-[44px]">
+                  <div
+                    className={cn(
+                      "flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors gap-2 min-h-[44px]",
+                      isResolvedOrClosed &&
+                        "border-emerald-500/35 bg-emerald-500/5 hover:bg-emerald-500/10"
+                    )}
+                  >
                     <div className="flex flex-col gap-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-primary font-mono">{ticket.ticketNumber}</span>
+                        <span dir="ltr" className="text-sm font-semibold text-primary font-mono inline-block">
+                          {ticket.ticketNumber}
+                        </span>
+                        {variant === "staff" ? (
+                          <StaffStatusLabel statusCode={ticket.statusCode} size="sm" />
+                        ) : (
+                          <TicketStatusBadge status={ticket.statusCode} />
+                        )}
                         <TicketPriorityBadge priority={ticket.priorityCode} />
                       </div>
                       <span className="text-sm font-medium line-clamp-1">{ticket.title}</span>
