@@ -1,21 +1,14 @@
 import { listMaintenanceTasks } from "@/lib/actions/maintenance-tasks"
 import { PageHeader } from "@/components/shared/page-header"
-import { DataTable } from "@/components/shared/data-table"
 import { MaintenanceNav } from "@/components/maintenance/maintenance-nav"
-import {
-  MaintenanceStatusBadge,
-  MaintenanceTypeBadge,
-} from "@/components/maintenance/maintenance-badges"
+import { MaintenanceTaskList } from "@/components/maintenance/maintenance-task-list"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Activity,
   AlertTriangle,
-  Calendar,
   CheckCircle2,
-  ClipboardCheck,
   Clock,
-  Plus,
   ArrowRight,
 } from "lucide-react"
 import Link from "next/link"
@@ -56,81 +49,6 @@ export default async function MaintenanceDashboardPage() {
       taskDate.getFullYear() === now.getFullYear()
     )
   }).length
-
-  const columns = [
-    {
-      key: "taskNumber",
-      header: t("columns.taskNumber"),
-      render: (item: any) => (
-        <Link
-          href={`/maintenance/tasks/${item.id}`}
-          className="text-primary hover:underline font-mono text-sm font-medium"
-        >
-          {item.taskNumber}
-        </Link>
-      ),
-    },
-    {
-      key: "title",
-      header: t("columns.title"),
-      render: (item: any) => (
-        <Link
-          href={`/maintenance/tasks/${item.id}`}
-          className="font-medium hover:underline line-clamp-1"
-        >
-          {item.title}
-        </Link>
-      ),
-    },
-    {
-      key: "device",
-      header: t("columns.device"),
-      render: (item: any) => (
-        <div>
-          <span className="text-sm font-medium">
-            {item.device?.name || t("columns.noDevice")}
-          </span>
-          {item.device?.assetNumber && (
-            <span className="text-xs text-muted-foreground block">
-              {t("columns.assetPrefix")} {item.device.assetNumber}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "maintenanceType",
-      header: t("columns.type"),
-      render: (item: any) => (
-        <MaintenanceTypeBadge type={item.maintenanceType} />
-      ),
-    },
-    {
-      key: "statusCode",
-      header: t("columns.status"),
-      render: (item: any) => (
-        <MaintenanceStatusBadge status={item.statusCode} showIcon />
-      ),
-    },
-    {
-      key: "assignee",
-      header: t("columns.assignee"),
-      render: (item: any) => (
-        <span className="text-sm">
-          {item.assignedEngineer?.fullName || t("tasks.unassigned")}
-        </span>
-      ),
-    },
-    {
-      key: "dueDate",
-      header: t("columns.dueDate"),
-      render: (item: any) => (
-        <span className="text-xs text-muted-foreground">
-          {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : "—"}
-        </span>
-      ),
-    },
-  ]
 
   return (
     <div className="space-y-6">
@@ -204,14 +122,14 @@ export default async function MaintenanceDashboardPage() {
       </div>
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h2 className="text-lg font-semibold tracking-tight">{t("dashboard.recentTasks")}</h2>
             <p className="text-sm text-muted-foreground">
               {t("dashboard.recentTasksDesc")}
             </p>
           </div>
-          <Link href="/maintenance/tasks">
+          <Link href="/maintenance/tasks" className="shrink-0">
             <Button variant="ghost" size="sm">
               {t("dashboard.viewAll")}
               <ArrowRight className="w-4 h-4 ms-1 rtl:rotate-180" />
@@ -219,13 +137,9 @@ export default async function MaintenanceDashboardPage() {
           </Link>
         </div>
 
-        <DataTable
-          data={tasks.slice(0, 10)}
-          columns={columns}
-          searchable={true}
-          searchKey="title"
+        <MaintenanceTaskList
+          tasks={tasks.slice(0, 10)}
           searchPlaceholder={t("dashboard.searchPlaceholder")}
-          emptyMessage={t("tasks.noTasks")}
         />
       </div>
     </div>

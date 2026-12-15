@@ -25,7 +25,7 @@ export function TableSearch({
 
   useEffect(() => {
     if (!containerRef.current) return;
-    const rows = containerRef.current.querySelectorAll<HTMLTableRowElement>("tbody tr[data-search-row]");
+    const rows = containerRef.current.querySelectorAll<HTMLElement>("[data-search-row]");
     const q = query.toLowerCase().trim();
     let visibleCount = 0;
 
@@ -36,15 +36,15 @@ export function TableSearch({
       if (matches) visibleCount++;
     });
 
-    const noResultsRow = containerRef.current.querySelector<HTMLTableRowElement>("tbody tr[data-no-results]");
-    if (noResultsRow) {
-      noResultsRow.style.display = (visibleCount === 0 && rows.length > 0 && q.length > 0) ? "" : "none";
-    }
+    const noResultsElements = containerRef.current.querySelectorAll<HTMLElement>("[data-no-results]");
+    noResultsElements.forEach((el) => {
+      el.style.display = (visibleCount === 0 && rows.length > 0 && q.length > 0) ? "" : "none";
+    });
   }, [query]);
 
   return (
     <div ref={containerRef} className="space-y-4">
-      <div className="relative max-w-sm">
+      <div className="relative w-full sm:max-w-sm">
         <Search className="absolute start-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder={resolvedPlaceholder}
