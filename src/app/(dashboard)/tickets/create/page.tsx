@@ -524,7 +524,7 @@ function CreateTicketContent() {
         <Card className="shadow-sm">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center justify-between">
-              <span>{isArabic ? "درجة الإلحاح والتأثير السريري *" : "Clinical Urgency & Impact *"}</span>
+              <span>{isArabic ? "مدى الاستعجال والتأثير السريري *" : "Clinical Urgency & Impact *"}</span>
               <span className="text-xs font-normal text-muted-foreground">{isArabic ? "حدد الوضع الحالي للجهاز" : "Select current state"}</span>
             </CardTitle>
           </CardHeader>
