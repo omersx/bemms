@@ -195,6 +195,8 @@ async function StaffDashboard({
         title={t('recentTickets.title')}
         emptyMessage={t('recentTickets.noTickets')}
         variant="staff"
+        allowClearClosed
+        userId={userId}
       />
 
       {/* Stats row - scoped to staff's department */}
