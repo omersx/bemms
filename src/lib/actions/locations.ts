@@ -2,21 +2,44 @@
 
 import { db } from '@/lib/db';
 import { locations } from '@/lib/db/schema';
-import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
+import { getScopedHospitalIds, requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
 import { createAuditLog } from '@/lib/audit';
 import { createLocationSchema, updateLocationSchema } from '@/lib/validators/locations';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
+
+async function getEffectiveHospitalFilter(session: Parameters<typeof getScopedHospitalIds>[0]): Promise<string[] | null> {
+  const scopedIds = await getScopedHospitalIds(session);
+  if (scopedIds === null) return null;
+  if (session.roles.includes('HOSP_ADMIN') || scopedIds.length > 0) {
+    return scopedIds;
+  }
+  return null;
+}
 
 export async function getLocations(filters?: { hospitalId?: string; departmentId?: string }) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
-    let whereClause = undefined;
-    if (filters?.departmentId) {
-      whereClause = eq(locations.departmentId, filters.departmentId);
-    } else if (filters?.hospitalId) {
-      whereClause = eq(locations.hospitalId, filters.hospitalId);
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && allowedHospitalIds.length === 0) {
+      return { success: true, data: [] };
     }
-    const data = await db.query.locations.findMany({ where: whereClause });
+
+    const conditions = [];
+    if (filters?.departmentId) {
+      conditions.push(eq(locations.departmentId, filters.departmentId));
+    }
+    if (filters?.hospitalId) {
+      if (allowedHospitalIds !== null && !allowedHospitalIds.includes(filters.hospitalId)) {
+        return { success: true, data: [] };
+      }
+      conditions.push(eq(locations.hospitalId, filters.hospitalId));
+    } else if (allowedHospitalIds !== null) {
+      conditions.push(inArray(locations.hospitalId, allowedHospitalIds));
+    }
+
+    const data = await db.query.locations.findMany({
+      where: conditions.length > 0 ? and(...conditions) : undefined,
+    });
     return { success: true, data };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -24,8 +47,12 @@ export async function getLocations(filters?: { hospitalId?: string; departmentId
 }
 
 export async function getLocationTree(hospitalId: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && !allowedHospitalIds.includes(hospitalId)) {
+      return { success: false, error: 'Unauthorized: hospital is outside your scope' };
+    }
     const data = await db.query.locations.findMany({
       where: eq(locations.hospitalId, hospitalId),
     });
@@ -40,7 +67,7 @@ export async function createLocation(input: unknown) {
   const validated = createLocationSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   await requireScope({ organizationId: validated.data.organizationId, hospitalId: validated.data.hospitalId, departmentId: validated.data.departmentId });
 
   try {
@@ -65,7 +92,7 @@ export async function updateLocation(id: string, input: unknown) {
   const validated = updateLocationSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
 
   try {
     const loc = await db.query.locations.findFirst({ where: eq(locations.id, id) });
@@ -90,7 +117,7 @@ export async function updateLocation(id: string, input: unknown) {
 
 export async function archiveLocation(id: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   
   try {
     const loc = await db.query.locations.findFirst({ where: eq(locations.id, id) });

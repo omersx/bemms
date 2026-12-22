@@ -99,8 +99,12 @@
     },
     "addTypeDialog": {
       "description": "Select the account type you would like to create. Each user type includes tailored permissions and workflow settings.",
-      "engineerDesc": "Add an engineer to the biomedical team roster with duty scheduling, department coverage, and technical specialization.",
-      "staffDesc": "Add clinical or administrative staff to a hospital department for equipment reporting and ticket management."
+      "engineerTitle": "Biomedical Team",
+      "engineerDesc": "Add a biomedical engineer, manager, or technician to the engineering roster with duty scheduling, department coverage, and technical authority.",
+      "engineerCta": "Add Engineer / Manager / Tech",
+      "staffTitle": "Department Staff / Manager",
+      "staffDesc": "Add clinical staff or a department head/manager (DEPT_MGR) to a hospital department for equipment oversight, reporting, and ticket tracking.",
+      "staffCta": "Add Staff / Dept Manager"
     }
   },
   "roles": {

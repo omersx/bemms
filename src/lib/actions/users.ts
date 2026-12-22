@@ -2,18 +2,92 @@
 
 import { db } from '@/lib/db';
 import { users, userRoleAssignments, userAccessScopes, serviceTickets, engineerProfiles, roles, hospitals, departments } from '@/lib/db/schema';
-import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
+import {
+  AuthorizationError,
+  getScopedHospitalIds,
+  isOrgLevelAdmin,
+  requireAuth,
+  requireRole,
+  requireScope,
+  RESTRICTED_ADMIN_ROLES,
+} from '@/lib/auth/rbac';
+import type { SessionUser } from '@/lib/auth/types';
 import { createAuditLog } from '@/lib/audit';
 import { hashPassword } from '@/lib/auth/password';
 import { inviteUserSchema, updateUserProfileSchema, assignRoleSchema, assignScopeSchema } from '@/lib/validators/users';
-import { eq, and, sql, not, inArray } from 'drizzle-orm';
+import { eq, and, sql, not, inArray, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+
+const RESTRICTED_ROLE_CODES = new Set<string>(RESTRICTED_ADMIN_ROLES);
+
+async function assertHospitalAdminCanManageUser(
+  session: SessionUser,
+  targetUserId: string,
+  txDb: any = db
+): Promise<void> {
+  if (isOrgLevelAdmin(session.roles || [])) {
+    return;
+  }
+
+  const targetUser = await txDb.query.users.findFirst({
+    where: eq(users.id, targetUserId),
+  });
+  if (!targetUser) {
+    throw new AuthorizationError('User not found', 404);
+  }
+
+  if (session.organizationId && targetUser.organizationId !== session.organizationId) {
+    throw new AuthorizationError('Unauthorized: organization scope mismatch');
+  }
+
+  const targetRoles = await txDb
+    .select({ roleCode: roles.code })
+    .from(userRoleAssignments)
+    .innerJoin(roles, eq(userRoleAssignments.roleId, roles.id))
+    .where(and(
+      eq(userRoleAssignments.userId, targetUserId),
+      eq(userRoleAssignments.status, 'active')
+    ));
+
+  if (targetRoles.some((r: { roleCode: string }) => RESTRICTED_ROLE_CODES.has(r.roleCode))) {
+    throw new AuthorizationError('Hospital administrators cannot modify organization or system administrator accounts');
+  }
+
+  const allowedHospitalIds = await getScopedHospitalIds(session);
+  if (allowedHospitalIds === null) {
+    return;
+  }
+  if (allowedHospitalIds.length === 0) {
+    throw new AuthorizationError('Insufficient access scope: no hospital assigned');
+  }
+
+  const targetScopes = await txDb.query.userAccessScopes.findMany({
+    where: eq(userAccessScopes.userId, targetUserId),
+  });
+
+  if (targetScopes.some((s: any) => s.scopeType === 'organization' || (!s.hospitalId && !s.departmentId))) {
+    throw new AuthorizationError('Hospital administrators cannot modify organization-scoped users');
+  }
+
+  const inAllowedHospital = targetScopes.some(
+    (s: any) => s.hospitalId && allowedHospitalIds.includes(s.hospitalId)
+  );
+  if (!inAllowedHospital) {
+    throw new AuthorizationError('Unauthorized: user is outside your hospital scope');
+  }
+}
 
 export async function getUsers(filters?: { organizationId?: string }) {
   const session = await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     const isSysAdmin = session.roles.includes('SYS_ADMIN');
     const scopedOrgId = isSysAdmin ? filters?.organizationId : session.organizationId;
+    const scopedHospitalIds = await getScopedHospitalIds(session);
+
+    if (scopedHospitalIds !== null && scopedHospitalIds.length === 0) {
+      return { success: true, data: [] };
+    }
+
     const whereClause = scopedOrgId ? eq(users.organizationId, scopedOrgId) : undefined;
     const usersList = await db.query.users.findMany({
       where: whereClause,
@@ -35,7 +109,9 @@ export async function getUsers(filters?: { organizationId?: string }) {
     const rolesByUserId = new Map<string, { id: string; code: string; name: string }[]>();
     for (const a of assignments) {
       const existing = rolesByUserId.get(a.userId) || [];
-      existing.push({ id: a.roleId, code: a.roleCode, name: a.roleName });
+      if (!existing.some((r) => r.id === a.roleId)) {
+        existing.push({ id: a.roleId, code: a.roleCode, name: a.roleName });
+      }
       rolesByUserId.set(a.userId, existing);
     }
 
@@ -60,7 +136,14 @@ export async function getUsers(filters?: { organizationId?: string }) {
       scopesByUserId.set(s.userId, existing);
     }
 
-    const data = usersList.map((u) => {
+    const visibleUsers = scopedHospitalIds === null
+      ? usersList
+      : usersList.filter((u) => {
+          const userScopes = scopesByUserId.get(u.id) || [];
+          return userScopes.some((s) => s.hospitalId && scopedHospitalIds.includes(s.hospitalId));
+        });
+
+    const data = visibleUsers.map((u) => {
       const userRoles = rolesByUserId.get(u.id) || [];
       const userScopes = scopesByUserId.get(u.id) || [];
       const primaryScope = userScopes.find((s) => s.departmentName) || userScopes[0] || null;
@@ -175,6 +258,21 @@ export async function getUserById(id: string) {
       return { success: false, error: "Unauthorized: organization scope mismatch" };
     }
 
+    if (session.id !== id && !isOrgLevelAdmin(session.roles || [])) {
+      const allowedHospitalIds = await getScopedHospitalIds(session);
+      if (allowedHospitalIds !== null) {
+        const targetScopes = await db.query.userAccessScopes.findMany({
+          where: eq(userAccessScopes.userId, id),
+        });
+        const inAllowedHospital =
+          allowedHospitalIds.length > 0 &&
+          targetScopes.some((s) => s.hospitalId && allowedHospitalIds.includes(s.hospitalId));
+        if (!inAllowedHospital) {
+          return { success: false, error: "Unauthorized: hospital scope mismatch" };
+        }
+      }
+    }
+
     const roleAssignments = await db.query.userRoleAssignments.findMany({
       where: eq(userRoleAssignments.userId, id),
       with: {
@@ -220,11 +318,58 @@ export async function inviteUser(input: unknown) {
   const validated = inviteUserSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
-  await requireScope({ organizationId: validated.data.organizationId });
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
+  const isOrgAdminOrSys = isOrgLevelAdmin(session.roles || []);
+
+  if (!isOrgAdminOrSys) {
+    if (!validated.data.hospitalId) {
+      return { success: false, error: 'Hospital administrators must assign new users to a specific hospital.' };
+    }
+    await requireScope({
+      organizationId: validated.data.organizationId,
+      hospitalId: validated.data.hospitalId,
+      departmentId: validated.data.departmentId || undefined,
+    });
+  } else {
+    await requireScope({ organizationId: validated.data.organizationId });
+  }
 
   try {
     return await db.transaction(async (tx) => {
+      // Check requested roles exist and enforce privilege-escalation guard for HOSP_ADMIN
+      const requestedRoles = validated.data.roleIds.length > 0
+        ? await tx.query.roles.findMany({
+            where: inArray(roles.id, validated.data.roleIds),
+          })
+        : [];
+      if (!isOrgAdminOrSys) {
+        const hasRestrictedRole = requestedRoles.some((r) => RESTRICTED_ROLE_CODES.has(r.code));
+        if (hasRestrictedRole) {
+          return {
+            success: false,
+            error: 'Hospital administrators cannot assign System Administrator or Organization Administrator roles.',
+          };
+        }
+      }
+
+      if (validated.data.hospitalId) {
+        const hospital = await tx.query.hospitals.findFirst({
+          where: eq(hospitals.id, validated.data.hospitalId),
+        });
+        if (!hospital || hospital.organizationId !== validated.data.organizationId) {
+          return { success: false, error: 'Selected hospital does not belong to the specified organization.' };
+        }
+      }
+
+      if (validated.data.departmentId) {
+        const dept = await tx.query.departments.findFirst({
+          where: eq(departments.id, validated.data.departmentId),
+        });
+        if (!dept || (validated.data.hospitalId && dept.hospitalId !== validated.data.hospitalId)) {
+          return { success: false, error: 'Selected department does not belong to the specified hospital.' };
+        }
+      }
+
       // Check if email already exists
       const normalizedEmail = validated.data.email.toLowerCase().trim();
       const existingEmail = await tx.query.users.findFirst({
@@ -341,7 +486,8 @@ export async function updateUserProfile(id: string, input: unknown) {
   if (!validated.success) return { success: false, error: validated.error.message };
 
   if (session.id !== id) {
-    await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+    await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
+    await assertHospitalAdminCanManageUser(session, id);
   }
 
   try {
@@ -363,12 +509,26 @@ export async function updateUserProfile(id: string, input: unknown) {
 
 export async function assignUserRole(input: unknown) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const validated = assignRoleSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
   try {
     const result = await db.transaction(async (tx) => {
+      const roleRecord = await tx.query.roles.findFirst({
+        where: eq(roles.id, validated.data.roleId),
+      });
+      if (!roleRecord) {
+        throw new Error('Role not found');
+      }
+
+      if (!isOrgLevelAdmin(session.roles || [])) {
+        if (RESTRICTED_ROLE_CODES.has(roleRecord.code)) {
+          throw new AuthorizationError('Hospital administrators cannot assign System Administrator or Organization Administrator roles.');
+        }
+        await assertHospitalAdminCanManageUser(session, validated.data.userId, tx);
+      }
+
       // Check if assignment already exists
       const existing = await tx.query.userRoleAssignments.findFirst({
         where: and(
@@ -406,11 +566,7 @@ export async function assignUserRole(input: unknown) {
       }
 
       // If this role is an engineering role, ensure an engineer profile exists
-      const roleRecord = await tx.query.roles.findFirst({
-        where: eq(roles.id, validated.data.roleId),
-      });
-
-      if (roleRecord && ['BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR'].includes(roleRecord.code)) {
+      if (['BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR'].includes(roleRecord.code)) {
         const existingProfile = await tx.query.engineerProfiles.findFirst({
           where: eq(engineerProfiles.userId, validated.data.userId),
         });
@@ -433,6 +589,29 @@ export async function assignUserRole(input: unknown) {
         }
       }
       
+      // If assigning DEPT_MGR, link user as manager for any scoped department that currently has no manager
+      let linkedDeptIds: string[] = [];
+      if (roleRecord.code === 'DEPT_MGR') {
+        const userScopes = await tx.query.userAccessScopes.findMany({
+          where: eq(userAccessScopes.userId, validated.data.userId),
+        });
+        const scopedDeptIds = Array.from(
+          new Set(
+            userScopes
+              .map((s) => s.departmentId)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        if (scopedDeptIds.length > 0) {
+          const updatedDepts = await tx
+            .update(departments)
+            .set({ managerUserId: validated.data.userId, updatedAt: new Date() })
+            .where(and(inArray(departments.id, scopedDeptIds), isNull(departments.managerUserId)))
+            .returning({ id: departments.id });
+          linkedDeptIds = updatedDepts.map((d) => d.id);
+        }
+      }
+      
       await createAuditLog(tx, {
         action: 'ASSIGN_ROLE',
         entityType: 'user',
@@ -441,13 +620,19 @@ export async function assignUserRole(input: unknown) {
         details: validated.data,
       });
 
-      return { success: true, data: assigned };
+      return { success: true, data: assigned, linkedDeptIds };
     });
 
     revalidatePath('/admin/users');
     revalidatePath(`/admin/users/${validated.data.userId}`);
     revalidatePath('/team');
     revalidatePath('/engineering-team');
+    if (result.linkedDeptIds && result.linkedDeptIds.length > 0) {
+      revalidatePath('/departments');
+      for (const deptId of result.linkedDeptIds) {
+        revalidatePath(`/departments/${deptId}`);
+      }
+    }
 
     return result;
   } catch (error: any) {
@@ -457,12 +642,22 @@ export async function assignUserRole(input: unknown) {
 
 export async function revokeUserRole(assignmentId: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
 
   try {
     const result = await db.transaction(async (tx) => {
       const assignment = await tx.query.userRoleAssignments.findFirst({ where: eq(userRoleAssignments.id, assignmentId) });
       if (!assignment) throw new Error("Assignment not found");
+
+      if (!isOrgLevelAdmin(session.roles || [])) {
+        const roleRecord = await tx.query.roles.findFirst({
+          where: eq(roles.id, assignment.roleId),
+        });
+        if (roleRecord && RESTRICTED_ROLE_CODES.has(roleRecord.code)) {
+          throw new AuthorizationError('Hospital administrators cannot revoke System Administrator or Organization Administrator roles.');
+        }
+        await assertHospitalAdminCanManageUser(session, assignment.userId, tx);
+      }
 
       await tx.delete(userRoleAssignments).where(eq(userRoleAssignments.id, assignmentId));
       
@@ -492,12 +687,30 @@ export async function revokeUserRole(assignmentId: string) {
 
 export async function assignUserScope(input: unknown) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const validated = assignScopeSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
   try {
+    if (!isOrgLevelAdmin(session.roles || [])) {
+      if (validated.data.scopeType === 'organization' || !validated.data.hospitalId) {
+        return {
+          success: false,
+          error: 'Hospital administrators can only assign scopes within their assigned hospital.',
+        };
+      }
+      await requireScope({
+        organizationId: validated.data.organizationId,
+        hospitalId: validated.data.hospitalId,
+        departmentId: validated.data.departmentId,
+      });
+    }
+
     return await db.transaction(async (tx) => {
+      if (!isOrgLevelAdmin(session.roles || [])) {
+        await assertHospitalAdminCanManageUser(session, validated.data.userId, tx);
+      }
+
       const [assigned] = await tx.insert(userAccessScopes).values({
         userId: validated.data.userId,
         organizationId: validated.data.organizationId,
@@ -507,6 +720,27 @@ export async function assignUserScope(input: unknown) {
         locationId: validated.data.locationId,
         createdByUserId: session.id,
       }).returning();
+
+      // If user already holds DEPT_MGR and this department has no manager yet, link them
+      if (validated.data.departmentId) {
+        const deptMgrAssignments = await tx
+          .select({ roleCode: roles.code })
+          .from(userRoleAssignments)
+          .innerJoin(roles, eq(userRoleAssignments.roleId, roles.id))
+          .where(and(
+            eq(userRoleAssignments.userId, validated.data.userId),
+            eq(userRoleAssignments.status, 'active'),
+            eq(roles.code, 'DEPT_MGR')
+          ))
+          .limit(1);
+
+        if (deptMgrAssignments.length > 0) {
+          await tx
+            .update(departments)
+            .set({ managerUserId: validated.data.userId, updatedAt: new Date() })
+            .where(and(eq(departments.id, validated.data.departmentId), isNull(departments.managerUserId)));
+        }
+      }
       
       await createAuditLog(tx, {
         action: 'ASSIGN_SCOPE',
@@ -525,12 +759,24 @@ export async function assignUserScope(input: unknown) {
 
 export async function revokeUserScope(scopeId: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
 
   try {
     return await db.transaction(async (tx) => {
       const scope = await tx.query.userAccessScopes.findFirst({ where: eq(userAccessScopes.id, scopeId) });
       if (!scope) throw new Error("Scope not found");
+
+      if (!isOrgLevelAdmin(session.roles || [])) {
+        if (scope.scopeType === 'organization' || !scope.hospitalId) {
+          throw new AuthorizationError('Hospital administrators cannot revoke organization-level scopes.');
+        }
+        await requireScope({
+          organizationId: scope.organizationId,
+          hospitalId: scope.hospitalId,
+          departmentId: scope.departmentId || undefined,
+        });
+        await assertHospitalAdminCanManageUser(session, scope.userId, tx);
+      }
 
       await tx.delete(userAccessScopes).where(eq(userAccessScopes.id, scopeId));
       
@@ -551,9 +797,13 @@ export async function revokeUserScope(scopeId: string) {
 
 export async function deactivateUser(id: string, reason?: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
+    if (!isOrgLevelAdmin(session.roles || []) && session.id === id) {
+      return { success: false, error: 'You cannot deactivate your own account.' };
+    }
     return await db.transaction(async (tx) => {
+      await assertHospitalAdminCanManageUser(session, id, tx);
       const [updated] = await tx.update(users).set({ accountStatus: 'deactivated' }).where(eq(users.id, id)).returning();
       await createAuditLog(tx, {
         action: 'DEACTIVATE',
@@ -572,9 +822,10 @@ export async function deactivateUser(id: string, reason?: string) {
 
 export async function reactivateUser(id: string, reason?: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
     return await db.transaction(async (tx) => {
+      await assertHospitalAdminCanManageUser(session, id, tx);
       const [updated] = await tx.update(users).set({ accountStatus: 'active' }).where(eq(users.id, id)).returning();
       await createAuditLog(tx, {
         action: 'REACTIVATE',
@@ -593,9 +844,13 @@ export async function reactivateUser(id: string, reason?: string) {
 
 export async function archiveUser(id: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
+    if (!isOrgLevelAdmin(session.roles || []) && session.id === id) {
+      return { success: false, error: 'You cannot archive your own account.' };
+    }
     return await db.transaction(async (tx) => {
+      await assertHospitalAdminCanManageUser(session, id, tx);
       const [updated] = await tx.update(users).set({ accountStatus: 'archived' }).where(eq(users.id, id)).returning();
       await createAuditLog(tx, { action: 'ARCHIVE', entityType: 'user', entityId: id, actorId: session.id, details: {} });
       return { success: true, data: updated };

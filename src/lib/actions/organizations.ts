@@ -8,10 +8,15 @@ import { createOrganizationSchema, updateOrganizationSchema } from '@/lib/valida
 import { eq } from 'drizzle-orm';
 
 export async function getOrganizations() {
-  await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  const session = await requireAuth();
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   try {
-    const data = await db.query.organizations.findMany();
+    const isSysAdmin = session.roles.includes('SYS_ADMIN');
+    const data = await db.query.organizations.findMany({
+      where: !isSysAdmin && session.organizationId
+        ? eq(organizations.id, session.organizationId)
+        : undefined,
+    });
     return { success: true, data };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -19,8 +24,11 @@ export async function getOrganizations() {
 }
 
 export async function getOrganizationById(id: string) {
-  await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  const session = await requireAuth();
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
+  if (!session.roles.includes('SYS_ADMIN') && session.organizationId !== id) {
+    return { success: false, error: 'Unauthorized: organization scope mismatch' };
+  }
   try {
     const data = await db.query.organizations.findFirst({
       where: eq(organizations.id, id),

@@ -9,6 +9,7 @@ vi.mock('@/lib/db', () => ({
 }));
 
 import { hasRole } from '../rbac';
+import { isDefaultRolePermissionAllowed } from '../role-permissions';
 
 describe('hasRole', () => {
   it('returns true when user has the specified role', () => {
@@ -28,6 +29,30 @@ describe('hasRole', () => {
 
   it('returns false for empty user roles', () => {
     expect(hasRole([], 'SYS_ADMIN')).toBe(false);
+  });
+});
+
+describe('isDefaultRolePermissionAllowed', () => {
+  it('grants BIOMED_MGR access to REPORTS, SIGNATURES, MAINTENANCE, and AUDIT', () => {
+    expect(isDefaultRolePermissionAllowed('BIOMED_MGR', 'REPORTS', 'VIEW')).toBe(true);
+    expect(isDefaultRolePermissionAllowed('BIOMED_MGR', 'SIGNATURES', 'RELEASE')).toBe(true);
+    expect(isDefaultRolePermissionAllowed('BIOMED_MGR', 'MAINTENANCE', 'APPROVE')).toBe(true);
+    expect(isDefaultRolePermissionAllowed('BIOMED_MGR', 'AUDIT', 'VIEW')).toBe(true);
+    expect(isDefaultRolePermissionAllowed('BIOMED_MGR', 'ADMIN', 'MANAGE_POLICY')).toBe(false);
+  });
+
+  it('denies SIGNATURES and MAINTENANCE for pure administrator roles (Separation of Duties)', () => {
+    for (const adminRole of ['SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN']) {
+      expect(isDefaultRolePermissionAllowed(adminRole, 'SIGNATURES', 'SIGN')).toBe(false);
+      expect(isDefaultRolePermissionAllowed(adminRole, 'MAINTENANCE', 'CREATE')).toBe(false);
+      expect(isDefaultRolePermissionAllowed(adminRole, 'REPORTS', 'VIEW')).toBe(true);
+    }
+  });
+
+  it('restricts AUDITOR to VIEW and EXPORT only', () => {
+    expect(isDefaultRolePermissionAllowed('AUDITOR', 'AUDIT', 'VIEW')).toBe(true);
+    expect(isDefaultRolePermissionAllowed('AUDITOR', 'REPORTS', 'EXPORT')).toBe(true);
+    expect(isDefaultRolePermissionAllowed('AUDITOR', 'DEVICES', 'EDIT')).toBe(false);
   });
 });
 

@@ -187,6 +187,8 @@
   "staffView": {
     "title": "My Tickets",
     "subtitle": "Monitor biomedical repair progress and communicate with engineers",
+    "deptTitle": "Department Tickets",
+    "deptSubtitle": "Monitor all equipment tickets across your department and communicate with biomedical engineers",
     "reportProblem": "Report Problem",
     "responseRequested": "Response requested — tap to reply",
     "awaitingAssignment": "Awaiting assignment",

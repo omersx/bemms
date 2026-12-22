@@ -24,12 +24,13 @@ export default async function TicketsPage() {
   const isStaffOnly = hasRole(roles, 'STAFF', 'DEPT_MGR') && !isBiomed && !isAdmin;
 
   if (isStaffOnly) {
-    // Staff view: show only their own tickets with plain-language status, search, and filters
+    // Staff / Dept Manager view: shows own tickets + assigned department tickets
+    const isDeptManager = hasRole(roles, 'DEPT_MGR');
     const myTickets = await getMyTickets(50);
     return (
       <>
         <TicketListAutoRefresh />
-        <StaffTicketsView tickets={myTickets} />
+        <StaffTicketsView tickets={myTickets} isDeptManager={isDeptManager} />
       </>
     );
   }

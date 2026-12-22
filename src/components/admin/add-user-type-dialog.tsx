@@ -49,7 +49,7 @@ export function AddUserTypeDialog({
                 <Wrench className="h-6 w-6 transition-transform duration-200 group-hover:scale-110" />
               </div>
               <h3 className="text-base font-semibold text-foreground transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400">
-                {t('roles.biomedEng')}
+                {t('users.addTypeDialog.engineerTitle')}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {t('users.addTypeDialog.engineerDesc')}
@@ -57,7 +57,7 @@ export function AddUserTypeDialog({
             </div>
 
             <div className="mt-6 flex items-center text-xs font-semibold text-blue-600 dark:text-blue-400 transition-colors">
-              <span>{t('roles.biomedEng')}</span>
+              <span>{t('users.addTypeDialog.engineerCta')}</span>
               <ArrowRight className="ms-1.5 h-4 w-4 rtl:rotate-180 transition-transform duration-200 group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
             </div>
           </button>
@@ -73,7 +73,7 @@ export function AddUserTypeDialog({
                 <Stethoscope className="h-6 w-6 transition-transform duration-200 group-hover:scale-110" />
               </div>
               <h3 className="text-base font-semibold text-foreground transition-colors group-hover:text-purple-600 dark:group-hover:text-purple-400">
-                {t('roles.staff')}
+                {t('users.addTypeDialog.staffTitle')}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {t('users.addTypeDialog.staffDesc')}
@@ -81,7 +81,7 @@ export function AddUserTypeDialog({
             </div>
 
             <div className="mt-6 flex items-center text-xs font-semibold text-purple-600 dark:text-purple-400 transition-colors">
-              <span>{t('roles.staff')}</span>
+              <span>{t('users.addTypeDialog.staffCta')}</span>
               <ArrowRight className="ms-1.5 h-4 w-4 rtl:rotate-180 transition-transform duration-200 group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
             </div>
           </button>

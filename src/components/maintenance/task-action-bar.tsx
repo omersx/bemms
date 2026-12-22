@@ -56,6 +56,7 @@ interface TaskActionBarProps {
   deviceId: string
   resultRecordId?: string | null
   currentUserId?: string
+  userRoles?: string[]
 }
 
 export function TaskActionBar({
@@ -65,7 +66,12 @@ export function TaskActionBar({
   deviceId,
   resultRecordId,
   currentUserId,
+  userRoles,
 }: TaskActionBarProps) {
+  const canPerformSign =
+    !userRoles || userRoles.some((r) => ["BIOMED_TECH", "BIOMED_ENG", "BIOMED_MGR"].includes(r))
+  const canReviewOrRelease =
+    !userRoles || userRoles.some((r) => ["BIOMED_ENG", "BIOMED_MGR"].includes(r))
   const t = useTranslations("maintenance.actionBar")
   const tFinal = useTranslations("maintenance.finalResult")
   const router = useRouter()
@@ -407,7 +413,7 @@ export function TaskActionBar({
         )}
 
         {/* State: WORK_COMPLETE -> Sign & Submit Action */}
-        {statusCode === "work_complete" && (
+        {statusCode === "work_complete" && canPerformSign && (
           <Button
             type="button"
             size="sm"
@@ -424,7 +430,7 @@ export function TaskActionBar({
         )}
 
         {/* State: AWAITING_REVIEW -> Review Work */}
-        {statusCode === "awaiting_review" && (
+        {statusCode === "awaiting_review" && canReviewOrRelease && (
           <Button
             type="button"
             size="sm"
@@ -441,7 +447,7 @@ export function TaskActionBar({
         )}
 
         {/* State: AWAITING_RELEASE -> Release Device */}
-        {statusCode === "awaiting_release" && (
+        {statusCode === "awaiting_release" && canReviewOrRelease && (
           <Button
             type="button"
             size="sm"

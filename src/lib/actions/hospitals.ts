@@ -2,18 +2,37 @@
 
 import { db } from '@/lib/db';
 import { hospitals, departments } from '@/lib/db/schema';
-import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
+import { getScopedHospitalIds, requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
 import { createAuditLog } from '@/lib/audit';
 import { createHospitalSchema, updateHospitalSchema } from '@/lib/validators/hospitals';
 import { DEFAULT_HOSPITAL_DEPARTMENTS } from '@/lib/constants/departments';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
+
+async function getEffectiveHospitalFilter(session: Parameters<typeof getScopedHospitalIds>[0]): Promise<string[] | null> {
+  const scopedIds = await getScopedHospitalIds(session);
+  if (scopedIds === null) return null;
+  if (session.roles.includes('HOSP_ADMIN') || scopedIds.length > 0) {
+    return scopedIds;
+  }
+  return null;
+}
 
 export async function getHospitals(filters?: { organizationId?: string } | string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && allowedHospitalIds.length === 0) {
+      return { success: true, data: [] };
+    }
+
     const orgId = typeof filters === 'string' ? filters : filters?.organizationId;
-    const whereClause = orgId ? eq(hospitals.organizationId, orgId) : undefined;
-    const data = await db.query.hospitals.findMany({ where: whereClause });
+    const conditions = [];
+    if (orgId) conditions.push(eq(hospitals.organizationId, orgId));
+    if (allowedHospitalIds !== null) conditions.push(inArray(hospitals.id, allowedHospitalIds));
+
+    const data = await db.query.hospitals.findMany({
+      where: conditions.length > 0 ? and(...conditions) : undefined,
+    });
     return { success: true, data };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -21,8 +40,12 @@ export async function getHospitals(filters?: { organizationId?: string } | strin
 }
 
 export async function getHospitalById(id: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && !allowedHospitalIds.includes(id)) {
+      return { success: false, error: 'Unauthorized: hospital is outside your scope' };
+    }
     const data = await db.query.hospitals.findFirst({
       where: eq(hospitals.id, id),
     });

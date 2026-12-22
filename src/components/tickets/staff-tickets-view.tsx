@@ -12,11 +12,12 @@ import { useTranslations } from 'next-intl';
 
 interface StaffTicketsViewProps {
   tickets: StaffTicketItem[];
+  isDeptManager?: boolean;
 }
 
 type TicketFilter = 'all' | 'active' | 'needs_response' | 'resolved';
 
-export function StaffTicketsView({ tickets }: StaffTicketsViewProps) {
+export function StaffTicketsView({ tickets, isDeptManager = false }: StaffTicketsViewProps) {
   const t = useTranslations('tickets');
   const [filter, setFilter] = useState<TicketFilter>('all');
   const [search, setSearch] = useState('');
@@ -59,8 +60,8 @@ export function StaffTicketsView({ tickets }: StaffTicketsViewProps) {
   return (
     <div className="space-y-6 max-w-3xl mx-auto pb-10">
       <PageHeader
-        title={t('staffView.title')}
-        description={t('staffView.subtitle')}
+        title={isDeptManager ? t('staffView.deptTitle') : t('staffView.title')}
+        description={isDeptManager ? t('staffView.deptSubtitle') : t('staffView.subtitle')}
       >
         <Link href="/tickets/create">
           <Button size="lg" className="min-h-[44px]">

@@ -23,6 +23,10 @@ import { getAttestationText } from '@/lib/utils/attestations';
 import { z } from 'zod';
 import crypto from 'crypto';
 
+function hasAnyRole(userRoles: string[] | undefined, allowedRoles: readonly string[]): boolean {
+  return Array.isArray(userRoles) && allowedRoles.some((role) => userRoles.includes(role));
+}
+
 function generateRecordNumber() {
   const date = new Date();
   const yearMonth = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -107,6 +111,13 @@ export async function signMaintenanceRecord(
   signatureInput: z.infer<typeof electronicSignatureSchema>
 ) {
   const user = await requireAuth();
+
+  if (!hasAnyRole(user.roles, ['BIOMED_TECH', 'BIOMED_ENG', 'BIOMED_MGR'])) {
+    return {
+      success: false,
+      error: 'Insufficient role permissions: biomedical technical role required to sign maintenance records',
+    };
+  }
 
   try {
     const sigData = electronicSignatureSchema.parse(signatureInput);
@@ -277,6 +288,13 @@ export async function reviewMaintenanceRecord(
       return { success: false, error: 'Reviewer cannot be the same person as the performer' };
     }
 
+    if (!hasAnyRole(user.roles, ['BIOMED_ENG', 'BIOMED_MGR'])) {
+      return {
+        success: false,
+        error: 'Insufficient role permissions: biomedical engineer or manager role required to review work',
+      };
+    }
+
     // Get the latest record version to sign against
     const latestVersion = await db.query.recordVersions.findFirst({
       where: and(
@@ -372,6 +390,13 @@ export async function releaseDeviceMaintenance(
   input: z.infer<typeof releaseDeviceSchema>
 ) {
   const user = await requireAuth();
+
+  if (!hasAnyRole(user.roles, ['BIOMED_ENG', 'BIOMED_MGR'])) {
+    return {
+      success: false,
+      error: 'Insufficient role permissions: biomedical engineer or manager role required to release devices',
+    };
+  }
 
   try {
     const data = releaseDeviceSchema.parse(input);

@@ -299,5 +299,42 @@ describe('Signatures Server Actions (Integration)', () => {
 
       expect(result.success).toBe(true);
     });
+
+    it('allows BIOMED_MGR to release device and blocks SYS_ADMIN without biomedical role', async () => {
+      currentSession = {
+        ...mockReviewer,
+        id: 'a0000000-0000-0000-0000-000000000093',
+        roles: ['BIOMED_MGR'],
+      };
+
+      mockDb.query.maintenanceTasks.findFirst.mockResolvedValueOnce({
+        ...mockTask,
+        statusCode: 'awaiting_release',
+        resultRecordId: 'a0000000-0000-0000-0000-000000000060',
+      });
+
+      const mgrResult = await releaseDeviceMaintenance('a0000000-0000-0000-0000-000000000050', {
+        finalDeviceStatusCode: 'operational',
+        password: 'ValidPass123!',
+        releaseNotes: 'Manager approved clinical release.',
+      });
+      expect(mgrResult.success).toBe(true);
+
+      currentSession = {
+        ...mockReviewer,
+        id: 'a0000000-0000-0000-0000-000000000094',
+        roles: ['SYS_ADMIN'],
+      };
+
+      const adminResult = await releaseDeviceMaintenance('a0000000-0000-0000-0000-000000000050', {
+        finalDeviceStatusCode: 'operational',
+        password: 'ValidPass123!',
+        releaseNotes: 'Should be blocked by Separation of Duties.',
+      });
+      expect(adminResult.success).toBe(false);
+      if (!adminResult.success) {
+        expect(adminResult.error).toContain('Insufficient role permissions');
+      }
+    });
   });
 });

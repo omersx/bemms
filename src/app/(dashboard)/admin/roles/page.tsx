@@ -1,20 +1,8 @@
 import { getPermissionsMatrix } from "@/lib/actions/roles"
+import { DEFAULT_ROLE_MODULE_PERMISSIONS, SYSTEM_PERMISSION_MODULES } from "@/lib/auth/role-permissions"
 import { PageHeader } from "@/components/shared/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Check, X, ShieldAlert, ShieldCheck, Info } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
-
-const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
-  SYS_ADMIN: ['DEVICES', 'REPORTS', 'ADMIN', 'AUDIT'],
-  ORG_ADMIN: ['DEVICES', 'REPORTS', 'ADMIN', 'AUDIT'],
-  HOSP_ADMIN: ['DEVICES', 'REPORTS', 'ADMIN', 'AUDIT'],
-  BIOMED_MGR: ['DEVICES', 'TICKETS', 'MAINTENANCE', 'PM_CALIBRATION', 'SIGNATURES', 'REPORTS', 'AUDIT'],
-  BIOMED_ENG: ['DEVICES', 'TICKETS', 'MAINTENANCE', 'PM_CALIBRATION', 'SIGNATURES', 'REPORTS'],
-  BIOMED_TECH: ['DEVICES', 'TICKETS', 'MAINTENANCE', 'PM_CALIBRATION', 'REPORTS'],
-  DEPT_MGR: ['DEVICES', 'TICKETS', 'REPORTS'],
-  STAFF: ['DEVICES', 'TICKETS'],
-  AUDITOR: ['DEVICES', 'TICKETS', 'MAINTENANCE', 'PM_CALIBRATION', 'SIGNATURES', 'REPORTS', 'AUDIT'],
-}
+import { Check, X, ShieldCheck, Info } from "lucide-react"
 
 const ROLE_DESCRIPTIONS: Record<string, { label: string; boundary: string }> = {
   SYS_ADMIN: { label: "System Administrator", boundary: "Platform settings, users, and audit logs. No clinical sign-off authority." },
@@ -33,7 +21,7 @@ export default async function RolesPage() {
   const rolePerms = (result?.success && Array.isArray(result.data)) ? result.data : []
 
   const roles = ['SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG', 'BIOMED_TECH', 'DEPT_MGR', 'STAFF', 'AUDITOR']
-  const modules = ['DEVICES', 'TICKETS', 'MAINTENANCE', 'PM_CALIBRATION', 'SIGNATURES', 'REPORTS', 'ADMIN', 'AUDIT']
+  const modules = [...SYSTEM_PERMISSION_MODULES]
 
   // Helper to check if a role has a module permission
   const hasPermission = (roleCode: string, moduleName: string) => {
@@ -51,7 +39,7 @@ export default async function RolesPage() {
     if (hasDbGrant) return true
 
     // Fall back to documented clinical RBAC matrix
-    return DEFAULT_ROLE_PERMISSIONS[roleCode]?.includes(moduleName) ?? false
+    return DEFAULT_ROLE_MODULE_PERMISSIONS[roleCode]?.includes(moduleName as any) ?? false
   }
 
   return (

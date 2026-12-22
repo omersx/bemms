@@ -1456,10 +1456,25 @@ export async function addTicketComment(ticketId: string, input: unknown) {
 // ── Get Ticket Comments ─────────────────────────────────────────────────────────
 
 export async function getTicketComments(ticketId: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
+    const canViewInternal = hasRole(
+      session.roles || [],
+      'BIOMED_ENG',
+      'BIOMED_TECH',
+      'BIOMED_MGR',
+      'SYS_ADMIN',
+      'ORG_ADMIN',
+      'HOSP_ADMIN',
+      'AUDITOR'
+    );
     const data = await db.query.serviceTicketComments.findMany({
-      where: eq(serviceTicketComments.serviceTicketId, ticketId),
+      where: canViewInternal
+        ? eq(serviceTicketComments.serviceTicketId, ticketId)
+        : and(
+            eq(serviceTicketComments.serviceTicketId, ticketId),
+            eq(serviceTicketComments.visibility, 'public')
+          ),
       with: { author: true },
       orderBy: [desc(serviceTicketComments.createdAt)],
     });
@@ -1472,10 +1487,25 @@ export async function getTicketComments(ticketId: string) {
 // ── Get Ticket Timeline ─────────────────────────────────────────────────────────
 
 export async function getTicketTimeline(ticketId: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
+    const canViewInternal = hasRole(
+      session.roles || [],
+      'BIOMED_ENG',
+      'BIOMED_TECH',
+      'BIOMED_MGR',
+      'SYS_ADMIN',
+      'ORG_ADMIN',
+      'HOSP_ADMIN',
+      'AUDITOR'
+    );
     const data = await db.query.serviceTicketEvents.findMany({
-      where: eq(serviceTicketEvents.serviceTicketId, ticketId),
+      where: canViewInternal
+        ? eq(serviceTicketEvents.serviceTicketId, ticketId)
+        : and(
+            eq(serviceTicketEvents.serviceTicketId, ticketId),
+            eq(serviceTicketEvents.visibility, 'public')
+          ),
       with: { actor: true },
       orderBy: [desc(serviceTicketEvents.createdAt)],
     });

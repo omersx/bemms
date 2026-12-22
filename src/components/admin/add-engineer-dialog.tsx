@@ -69,6 +69,33 @@ interface RoleOption {
 }
 
 type DutyStatus = 'on_duty' | 'on_call' | 'in_maintenance' | 'off_duty';
+type BiomedicalRoleCode = 'BIOMED_ENG' | 'BIOMED_MGR' | 'BIOMED_TECH';
+
+const BIOMEDICAL_ROLES: {
+  code: BiomedicalRoleCode;
+  label: string;
+  defaultTitle: string;
+  description: string;
+}[] = [
+  {
+    code: 'BIOMED_ENG',
+    label: 'Biomedical Engineer',
+    defaultTitle: 'Biomedical Engineer',
+    description: 'Triage, diagnosis, maintenance execution, testing, and performer sign-off.',
+  },
+  {
+    code: 'BIOMED_MGR',
+    label: 'Biomedical Manager',
+    defaultTitle: 'Biomedical Manager',
+    description: 'Engineering supervisor: team rounds oversight, PM deferrals, review & release authority, and device decommissioning.',
+  },
+  {
+    code: 'BIOMED_TECH',
+    label: 'Biomedical Technician',
+    defaultTitle: 'Biomedical Technician',
+    description: 'Routine preventive maintenance, inspections, and ticket execution.',
+  },
+];
 
 const COMMON_SPECIALIZATIONS = [
   'General Biomedical',
@@ -85,6 +112,7 @@ export function AddEngineerDialog({
   onSuccess,
 }: AddEngineerDialogProps) {
   // Form fields
+  const [selectedRoleCode, setSelectedRoleCode] = useState<BiomedicalRoleCode>('BIOMED_ENG');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [jobTitle, setJobTitle] = useState('Biomedical Engineer');
@@ -112,6 +140,7 @@ export function AddEngineerDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const resetForm = useCallback(() => {
+    setSelectedRoleCode('BIOMED_ENG');
     setFullName('');
     setEmail('');
     setJobTitle('Biomedical Engineer');
@@ -196,6 +225,9 @@ export function AddEngineerDialog({
 
         if (hospRes.success && hospRes.data) {
           setHospitals(hospRes.data);
+          if (hospRes.data.length === 1) {
+            setHospitalId(hospRes.data[0].id);
+          }
         } else if (hospRes.error) {
           toast.error(`Failed to load hospitals: ${hospRes.error}`);
         }
@@ -304,9 +336,12 @@ export function AddEngineerDialog({
         }
       }
 
-      const biomedRole = currentRoles.find((r) => r.code === 'BIOMED_ENG');
+      const selectedRoleMeta =
+        BIOMEDICAL_ROLES.find((r) => r.code === selectedRoleCode) ?? BIOMEDICAL_ROLES[0];
+
+      const biomedRole = currentRoles.find((r) => r.code === selectedRoleCode);
       if (!biomedRole) {
-        toast.error('Biomedical Engineer role (BIOMED_ENG) was not found in the system');
+        toast.error(`${selectedRoleMeta.label} role (${selectedRoleCode}) was not found in the system`);
         setIsSubmitting(false);
         return;
       }
@@ -318,7 +353,7 @@ export function AddEngineerDialog({
       const res = await addUser({
         fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
-        jobTitle: jobTitle.trim() || 'Biomedical Engineer',
+        jobTitle: jobTitle.trim() || selectedRoleMeta.defaultTitle,
         username: trimmedUsername,
         employeeIdentifier: finalIdentifier,
         phone: phone.trim() || undefined,
@@ -332,12 +367,12 @@ export function AddEngineerDialog({
       });
 
       if (res.success) {
-        toast.success(`Biomedical Engineer "${fullName.trim()}" created successfully!`);
+        toast.success(`${selectedRoleMeta.label} "${fullName.trim()}" created successfully!`);
         resetForm();
         onOpenChange(false);
         onSuccess();
       } else {
-        toast.error((res as any)?.error || 'Failed to create engineer');
+        toast.error((res as any)?.error || 'Failed to create biomedical team member');
       }
     } catch (err: any) {
       toast.error(err?.message || 'An unexpected error occurred while creating engineer');
@@ -356,10 +391,10 @@ export function AddEngineerDialog({
             </div>
             <div>
               <DialogTitle className="text-lg font-semibold">
-                Add Biomedical Engineer
+                Add Biomedical Team Member
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Set up an engineer profile with facility allocation, shift readiness, and system credentials.
+                Set up a biomedical engineer, manager, or technician with facility allocation, authority level, and system credentials.
               </DialogDescription>
             </div>
           </div>
@@ -402,6 +437,39 @@ export function AddEngineerDialog({
                   required
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="eng-role" className="text-xs font-medium flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+                Biomedical Role &amp; Authority <span className="text-destructive">*</span>
+              </Label>
+              <Select
+                value={selectedRoleCode}
+                onValueChange={(val: BiomedicalRoleCode) => {
+                  const prevDefault = BIOMEDICAL_ROLES.find((r) => r.code === selectedRoleCode)?.defaultTitle;
+                  const nextRole = BIOMEDICAL_ROLES.find((r) => r.code === val);
+                  setSelectedRoleCode(val);
+                  if (nextRole && (!jobTitle.trim() || jobTitle === prevDefault)) {
+                    setJobTitle(nextRole.defaultTitle);
+                  }
+                }}
+                disabled={isSubmitting}
+              >
+                <SelectTrigger id="eng-role">
+                  <SelectValue placeholder="Select Biomedical Role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BIOMEDICAL_ROLES.map((roleOpt) => (
+                    <SelectItem key={roleOpt.code} value={roleOpt.code}>
+                      {roleOpt.label} ({roleOpt.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                {BIOMEDICAL_ROLES.find((r) => r.code === selectedRoleCode)?.description}
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -754,12 +822,16 @@ export function AddEngineerDialog({
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating Engineer...
+                  Creating Account...
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  Create Engineer
+                  {selectedRoleCode === 'BIOMED_MGR'
+                    ? 'Create Manager'
+                    : selectedRoleCode === 'BIOMED_TECH'
+                    ? 'Create Technician'
+                    : 'Create Engineer'}
                 </>
               )}
             </Button>

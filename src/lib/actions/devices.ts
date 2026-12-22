@@ -57,6 +57,9 @@ export async function getDevices(filters?: {
   const session = await requireAuth();
   try {
     const scope = await getDeviceScopeContext(session);
+    if (scope.hospitalIds !== null && scope.hospitalIds.length === 0) {
+      return { success: true, data: [] };
+    }
     if (scope.departmentIds !== null && scope.departmentIds.length === 0) {
       return { success: true, data: [] };
     }
@@ -65,6 +68,9 @@ export async function getDevices(filters?: {
     if (scope.organizationId) conditions.push(eq(devices.organizationId, scope.organizationId));
     else if (filters?.organizationId) conditions.push(eq(devices.organizationId, filters.organizationId));
 
+    if (scope.hospitalIds !== null) {
+      conditions.push(inArray(devices.hospitalId, scope.hospitalIds));
+    }
     if (scope.departmentIds !== null) {
       conditions.push(inArray(devices.departmentId, scope.departmentIds));
     }
@@ -392,6 +398,17 @@ export async function transferDeviceLocation(id: string, input: unknown) {
     const device = await db.query.devices.findFirst({ where: eq(devices.id, id) });
     if (!device) return { success: false, error: 'Device not found' };
 
+    await requireScope({
+      organizationId: device.organizationId,
+      hospitalId: device.hospitalId,
+      departmentId: device.departmentId,
+    });
+    await requireScope({
+      organizationId: device.organizationId,
+      hospitalId: validated.data.destinationHospitalId,
+      departmentId: validated.data.destinationDepartmentId,
+    });
+
     const newExactLocation =
       validated.data.exactLocationDescription !== undefined
         ? validated.data.exactLocationDescription.trim() || null
@@ -464,6 +481,12 @@ export async function changeDeviceStatus(id: string, input: unknown) {
     const device = await db.query.devices.findFirst({ where: eq(devices.id, id) });
     if (!device) return { success: false, error: 'Device not found' };
 
+    await requireScope({
+      organizationId: device.organizationId,
+      hospitalId: device.hospitalId,
+      departmentId: device.departmentId,
+    });
+
     return await db.transaction(async (tx) => {
       // Record status history
       await tx.insert(deviceStatusHistory).values({
@@ -522,6 +545,11 @@ export async function decommissionDevice(id: string, input: unknown) {
   try {
     const device = await db.query.devices.findFirst({ where: eq(devices.id, id) });
     if (!device) return { success: false, error: 'Device not found' };
+    await requireScope({
+      organizationId: device.organizationId,
+      hospitalId: device.hospitalId,
+      departmentId: device.departmentId,
+    });
     if (device.lifecycleStatus === 'decommissioned' || device.lifecycleStatus === 'archived') {
       return { success: false, error: 'Device is already decommissioned or archived' };
     }

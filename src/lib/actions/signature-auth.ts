@@ -205,7 +205,7 @@ export async function getApplicablePolicy(params: {
   return {
     policy: null,
     requirements: [
-      { purpose: 'perform', allowedRoles: ['BME_TECHNICIAN', 'BME_ENGINEER', 'BME_MANAGER'], required: true },
+      { purpose: 'perform', allowedRoles: ['BIOMED_TECH', 'BIOMED_ENG', 'BIOMED_MGR'], required: true },
     ],
   };
 }
@@ -245,7 +245,7 @@ export async function getSignatureStatus(
 
     // Determine required signatures from policy
     let requirements: SignaturePolicyRequirement[] = [
-      { purpose: 'perform', allowedRoles: ['BME_TECHNICIAN', 'BME_ENGINEER'], required: true },
+      { purpose: 'perform', allowedRoles: ['BIOMED_TECH', 'BIOMED_ENG', 'BIOMED_MGR'], required: true },
     ];
     let policyId: string | null = null;
     let requireIndependentReview = false;

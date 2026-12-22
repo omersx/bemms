@@ -65,6 +65,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { getTranslations, getLocale } from "next-intl/server"
+import { auth } from "@/lib/auth"
 
 export default async function MaintenanceTaskDetailPage({
   params,
@@ -76,6 +77,9 @@ export default async function MaintenanceTaskDetailPage({
   const tCommon = await getTranslations("common")
   const locale = await getLocale()
   const dateLocale = locale === "ar" ? "ar-EG" : "en-US"
+
+  const session = await auth()
+  const currentUserRoles = (session?.user as { roles?: string[] } | undefined)?.roles || []
 
   // 1. Fetch Task and Parts/Costs concurrently
   const [taskRes, partsRes] = await Promise.all([
@@ -280,6 +284,7 @@ export default async function MaintenanceTaskDetailPage({
             statusCode={task.statusCode}
             deviceId={task.deviceId}
             resultRecordId={task.resultRecordId}
+            userRoles={currentUserRoles}
           />
         </div>
       </div>

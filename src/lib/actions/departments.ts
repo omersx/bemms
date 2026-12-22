@@ -2,24 +2,49 @@
 
 import { db } from '@/lib/db';
 import { departments, hospitals, devices, serviceTickets, locations, users } from '@/lib/db/schema';
-import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
+import { getScopedHospitalIds, requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
 import { createAuditLog } from '@/lib/audit';
 import { createDepartmentSchema, updateDepartmentSchema } from '@/lib/validators/departments';
 import { DEFAULT_HOSPITAL_DEPARTMENTS } from '@/lib/constants/departments';
-import { eq, and, sql, count } from 'drizzle-orm';
+import { eq, and, sql, count, inArray } from 'drizzle-orm';
+
+async function getEffectiveHospitalFilter(session: Parameters<typeof getScopedHospitalIds>[0]): Promise<string[] | null> {
+  const scopedIds = await getScopedHospitalIds(session);
+  if (scopedIds === null) return null;
+  if (session.roles.includes('HOSP_ADMIN') || scopedIds.length > 0) {
+    return scopedIds;
+  }
+  return null;
+}
 
 export async function getDepartments(filters?: { hospitalId?: string; organizationId?: string } | string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
-    let whereClause = undefined;
-    if (typeof filters === 'string') {
-      whereClause = eq(departments.hospitalId, filters);
-    } else if (filters?.hospitalId) {
-      whereClause = eq(departments.hospitalId, filters.hospitalId);
-    } else if (filters?.organizationId) {
-      whereClause = eq(departments.organizationId, filters.organizationId);
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && allowedHospitalIds.length === 0) {
+      return { success: true, data: [] };
     }
-    const data = await db.query.departments.findMany({ where: whereClause });
+
+    const hospitalId = typeof filters === 'string' ? filters : filters?.hospitalId;
+    const organizationId = typeof filters === 'object' ? filters?.organizationId : undefined;
+    const conditions = [];
+
+    if (hospitalId) {
+      if (allowedHospitalIds !== null && !allowedHospitalIds.includes(hospitalId)) {
+        return { success: true, data: [] };
+      }
+      conditions.push(eq(departments.hospitalId, hospitalId));
+    } else if (allowedHospitalIds !== null) {
+      conditions.push(inArray(departments.hospitalId, allowedHospitalIds));
+    }
+
+    if (organizationId) {
+      conditions.push(eq(departments.organizationId, organizationId));
+    }
+
+    const data = await db.query.departments.findMany({
+      where: conditions.length > 0 ? and(...conditions) : undefined,
+    });
     return { success: true, data };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -27,11 +52,18 @@ export async function getDepartments(filters?: { hospitalId?: string; organizati
 }
 
 export async function getDepartmentById(id: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
     const data = await db.query.departments.findFirst({
       where: eq(departments.id, id),
     });
+    if (!data) return { success: true, data: undefined };
+
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && !allowedHospitalIds.includes(data.hospitalId)) {
+      return { success: false, error: 'Unauthorized: department is outside your hospital scope' };
+    }
+
     return { success: true, data };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -43,7 +75,7 @@ export async function createDepartment(input: unknown) {
   const validated = createDepartmentSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   await requireScope({ organizationId: validated.data.organizationId, hospitalId: validated.data.hospitalId });
 
   try {
@@ -72,7 +104,7 @@ export async function updateDepartment(id: string, input: unknown) {
   const validated = updateDepartmentSchema.safeParse(input);
   if (!validated.success) return { success: false, error: validated.error.message };
 
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
 
   try {
     const dept = await db.query.departments.findFirst({ where: eq(departments.id, id) });
@@ -104,7 +136,7 @@ export async function updateDepartment(id: string, input: unknown) {
 
 export async function archiveDepartment(id: string) {
   const session = await requireAuth();
-  await requireRole('SYS_ADMIN', 'ORG_ADMIN');
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   
   try {
     const dept = await db.query.departments.findFirst({ where: eq(departments.id, id) });
@@ -131,17 +163,36 @@ export async function getDepartmentsOverview(filters?: { hospitalId?: string }) 
   const session = await requireAuth();
   try {
     const orgId = session.organizationId;
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+
+    if (allowedHospitalIds !== null && allowedHospitalIds.length === 0) {
+      return { success: true, data: { departments: [], hospitals: [] } };
+    }
     
-    // Fetch hospitals for organization selector
+    // Fetch hospitals for organization selector (restricted to caller's hospital scope if scoped)
+    const hospitalConditions = [];
+    if (orgId) hospitalConditions.push(eq(hospitals.organizationId, orgId));
+    if (allowedHospitalIds !== null) hospitalConditions.push(inArray(hospitals.id, allowedHospitalIds));
+
     const hospitalsList = await db.query.hospitals.findMany({
-      where: orgId ? eq(hospitals.organizationId, orgId) : undefined,
+      where: hospitalConditions.length > 0 ? and(...hospitalConditions) : undefined,
       orderBy: (h, { asc }) => [asc(h.name)],
     });
 
     // Build conditions for departments
     const conditions = [];
     if (orgId) conditions.push(eq(departments.organizationId, orgId));
+    if (allowedHospitalIds !== null) conditions.push(inArray(departments.hospitalId, allowedHospitalIds));
     if (filters?.hospitalId && filters.hospitalId !== 'all') {
+      if (allowedHospitalIds !== null && !allowedHospitalIds.includes(filters.hospitalId)) {
+        return {
+          success: true,
+          data: {
+            departments: [],
+            hospitals: hospitalsList.map(h => ({ id: h.id, name: h.name, code: h.code })),
+          },
+        };
+      }
       conditions.push(eq(departments.hospitalId, filters.hospitalId));
     }
     conditions.push(eq(departments.status, 'active'));
@@ -227,7 +278,7 @@ export async function getDepartmentsOverview(filters?: { hospitalId?: string }) 
 }
 
 export async function getDepartmentDetails(departmentId: string) {
-  await requireAuth();
+  const session = await requireAuth();
   try {
     const dept = await db.query.departments.findFirst({
       where: eq(departments.id, departmentId),
@@ -239,6 +290,11 @@ export async function getDepartmentDetails(departmentId: string) {
 
     if (!dept) {
       return { success: false, error: 'Department not found' };
+    }
+
+    const allowedHospitalIds = await getEffectiveHospitalFilter(session);
+    if (allowedHospitalIds !== null && !allowedHospitalIds.includes(dept.hospitalId)) {
+      return { success: false, error: 'Unauthorized: department is outside your hospital scope' };
     }
 
     // Devices in this department

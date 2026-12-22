@@ -2,6 +2,11 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from './schema';
 import { hashPassword } from '@/lib/auth/password';
+import {
+  SYSTEM_PERMISSION_MODULES,
+  SYSTEM_PERMISSION_ACTIONS,
+  isDefaultRolePermissionAllowed,
+} from '@/lib/auth/role-permissions';
 import { eq } from 'drizzle-orm';
 
 const pool = new Pool({
@@ -58,11 +63,8 @@ async function seed() {
     }
 
     // 3. Create all permissions
-    const modules = ['DEVICES', 'TICKETS', 'MAINTENANCE', 'PM_CALIBRATION', 'SIGNATURES', 'REPORTS', 'ADMIN', 'AUDIT'];
-    const actions = ['VIEW', 'CREATE', 'EDIT', 'ASSIGN', 'APPROVE', 'SIGN', 'RELEASE', 'ARCHIVE', 'EXPORT', 'MANAGE_POLICY'];
-
-    for (const mod of modules) {
-      for (const act of actions) {
+    for (const mod of SYSTEM_PERMISSION_MODULES) {
+      for (const act of SYSTEM_PERMISSION_ACTIONS) {
         await db.insert(schema.permissions).values({
           module: mod as any,
           action: act as any,
@@ -70,13 +72,23 @@ async function seed() {
       }
     }
 
-    // 4. Assign all permissions to SYS_ADMIN
+    // 4. Assign default permissions to all built-in system roles
     const allPermissions = await db.query.permissions.findMany();
-    for (const permission of allPermissions) {
-      await db.insert(schema.rolePermissions).values({
-        roleId: sysAdminRole.id,
-        permissionId: permission.id,
-      }).onConflictDoNothing();
+    const seededRoles = await db.query.roles.findMany();
+
+    for (const role of seededRoles) {
+      for (const permission of allPermissions) {
+        const shouldGrant =
+          role.code === 'SYS_ADMIN' ||
+          isDefaultRolePermissionAllowed(role.code, permission.module, permission.action);
+
+        if (shouldGrant) {
+          await db.insert(schema.rolePermissions).values({
+            roleId: role.id,
+            permissionId: permission.id,
+          }).onConflictDoNothing();
+        }
+      }
     }
 
     // 5. Create Admin User (only set password on first creation, never overwrite)
