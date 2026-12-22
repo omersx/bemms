@@ -1,6 +1,6 @@
 'use client'
 
-import { Search, Activity, LogOut, User, Settings } from 'lucide-react'
+import { Search, Activity, LogOut, User, Settings, Download } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -12,11 +12,13 @@ import {
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { LanguageSwitcher } from '@/components/layout/language-switcher'
+import { usePwaInstall } from '@/components/pwa/install-provider'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 
 export function Header({ user }: { user: { name: string; role: string; email: string } }) {
   const t = useTranslations('common');
+  const { canInstall, installApp } = usePwaInstall();
 
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center gap-4 border-b border-border bg-card/80 backdrop-blur-sm px-4 md:px-6">
@@ -71,6 +73,12 @@ export function Header({ user }: { user: { name: string; role: string; email: st
                 <span>{t('header.menuSettings')}</span>
               </Link>
             </DropdownMenuItem>
+            {canInstall && (
+              <DropdownMenuItem onClick={installApp} className="cursor-pointer">
+                <Download className="me-2 h-4 w-4 text-primary" />
+                <span>{t('pwa.installMenuLabel')}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => signOut({ callbackUrl: '/login' })} className="cursor-pointer">
               <LogOut className="me-2 h-4 w-4" />

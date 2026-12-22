@@ -6,6 +6,7 @@ import AuthProvider from '@/components/providers/session-provider'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import { ServiceWorkerRegister } from '@/components/pwa/sw-register'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
+import { PwaInstallProvider } from '@/components/pwa/install-provider'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages } from 'next-intl/server'
 import { localeDirection, type Locale } from '@/i18n/config'
@@ -63,10 +64,12 @@ export default async function RootLayout({
         >
           <NextIntlClientProvider messages={messages}>
             <AuthProvider>
-              {children}
-              <Toaster richColors closeButton position={dir === 'rtl' ? 'top-left' : 'top-right'} />
-              <ServiceWorkerRegister />
-              <InstallPrompt />
+              <PwaInstallProvider>
+                {children}
+                <Toaster richColors closeButton position={dir === 'rtl' ? 'top-left' : 'top-right'} />
+                <ServiceWorkerRegister />
+                <InstallPrompt />
+              </PwaInstallProvider>
             </AuthProvider>
           </NextIntlClientProvider>
         </ThemeProvider>

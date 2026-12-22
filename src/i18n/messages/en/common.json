@@ -294,6 +294,8 @@
   "pwa": {
     "installTitle": "Install BEMMS",
     "installSubtitle": "Quick access from your home screen",
-    "installButton": "Install"
+    "installButton": "Install",
+    "installMenuLabel": "Install App",
+    "dismissLabel": "Dismiss install prompt"
   }
 }

@@ -294,6 +294,8 @@
   "pwa": {
     "installTitle": "تثبيت تطبيق BEMMS",
     "installSubtitle": "وصول سريع للتطبيق من شاشتك الرئيسية",
-    "installButton": "تثبيت"
+    "installButton": "تثبيت",
+    "installMenuLabel": "تثبيت التطبيق",
+    "dismissLabel": "إغلاق إشعار التثبيت"
   }
 }
