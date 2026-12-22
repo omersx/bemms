@@ -1,12 +1,12 @@
 import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
-import { getRoundDetail } from '@/lib/actions/engineer-rounds';
+import { getRoundDetail, isEngineerRoundEnabled } from '@/lib/actions/engineer-rounds';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
   CheckCircle2, Circle, SkipForward, AlertTriangle, FileText,
-  Clock, Building2, ShieldCheck, ArrowLeft, Calendar,
+  Clock, Building2, ShieldCheck, ArrowLeft, Calendar, AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
@@ -17,6 +17,28 @@ export const dynamic = 'force-dynamic';
 export default async function RoundDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
   if (!session?.user) redirect('/login');
+
+  const enabled = await isEngineerRoundEnabled();
+  if (!enabled) {
+    return (
+      <div className="max-w-3xl mx-auto space-y-6">
+        <PageHeader title="Round Detail" description="Daily department rounds" />
+        <Card>
+          <CardContent className="pt-6 text-center space-y-3">
+            <AlertCircle className="h-10 w-10 mx-auto text-muted-foreground" />
+            <h3 className="font-semibold">Feature Not Enabled</h3>
+            <p className="text-sm text-muted-foreground">
+              The Engineer&apos;s Round feature is not enabled for your organization.
+              An administrator can enable it in Organization Settings → Features.
+            </p>
+            <Button asChild variant="outline" className="mt-2">
+              <Link href="/dashboard">Back to Dashboard</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const { id } = await params;
   const result = await getRoundDetail(id);

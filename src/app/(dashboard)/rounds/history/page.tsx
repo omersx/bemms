@@ -31,9 +31,16 @@ export default async function RoundHistoryPage() {
       <div className="space-y-6 max-w-7xl mx-auto">
         <PageHeader title="Round History" />
         <Card>
-          <CardContent className="pt-6 text-center">
-            <AlertCircle className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-            <p className="text-muted-foreground">Feature not enabled</p>
+          <CardContent className="pt-6 text-center space-y-3">
+            <AlertCircle className="h-10 w-10 mx-auto text-muted-foreground" />
+            <h3 className="font-semibold">Feature Not Enabled</h3>
+            <p className="text-sm text-muted-foreground">
+              The Engineer&apos;s Round feature is not enabled for your organization.
+              An administrator can enable it in Organization Settings → Features.
+            </p>
+            <Button asChild variant="outline" className="mt-2">
+              <Link href="/dashboard">Back to Dashboard</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -59,17 +66,19 @@ export default async function RoundHistoryPage() {
         ? eq(engineerProfiles.organizationId, user.organizationId)
         : undefined,
       with: {
-        user: { columns: { id: true, fullName: true } },
+        user: { columns: { id: true, fullName: true, accountStatus: true } },
         hospital: { columns: { id: true, name: true } },
       },
       orderBy: [asc(engineerProfiles.createdAt)],
     });
 
-    engineersList = allProfiles.map((p) => ({
-      id: p.userId,
-      name: p.user?.fullName || 'Biomedical Engineer',
-      hospitalName: p.hospital?.name || '',
-    }));
+    engineersList = allProfiles
+      .filter((p) => p.user?.accountStatus === 'active')
+      .map((p) => ({
+        id: p.userId,
+        name: p.user?.fullName || 'Biomedical Engineer',
+        hospitalName: p.hospital?.name || '',
+      }));
 
     // For managers/admins, default to 'all' to show team overview across all engineers
     selectedEngineerId = 'all';

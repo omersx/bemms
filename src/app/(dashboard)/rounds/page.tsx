@@ -39,6 +39,9 @@ export default async function RoundsPage() {
               The Engineer&apos;s Round feature is not enabled for your organization.
               An administrator can enable it in Organization Settings → Features.
             </p>
+            <Button asChild variant="outline" className="mt-2">
+              <Link href="/dashboard">Back to Dashboard</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>

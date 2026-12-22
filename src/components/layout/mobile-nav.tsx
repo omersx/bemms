@@ -19,9 +19,10 @@ interface MobileTab {
 
 interface MobileNavProps {
   roles?: string[];
+  engineerRoundEnabled?: boolean;
 }
 
-export function MobileNav({ roles = [] }: MobileNavProps) {
+export function MobileNav({ roles = [], engineerRoundEnabled = true }: MobileNavProps) {
   const pathname = usePathname()
   const t = useTranslations('common')
   const { resolveBadge } = useNavCounts()
@@ -45,7 +46,9 @@ export function MobileNav({ roles = [] }: MobileNavProps) {
 
   const engineerTabs: MobileTab[] = [
     { href: '/dashboard', labelKey: 'nav.home', defaultLabel: 'Home', icon: Home },
-    { href: '/rounds', labelKey: 'nav.round', defaultLabel: 'Round', icon: Route },
+    engineerRoundEnabled
+      ? { href: '/rounds', labelKey: 'nav.round', defaultLabel: 'Round', icon: Route }
+      : { href: '/maintenance', labelKey: 'nav.maintenance', defaultLabel: 'Maintenance', icon: Wrench, badgeKey: 'maintenance' },
     { href: '/scan', labelKey: 'nav.scan', defaultLabel: 'Scan', icon: QrCode },
     { href: '/tickets', labelKey: 'nav.tickets', defaultLabel: 'Tickets', icon: TicketCheck, badgeKey: 'tickets' },
     { href: '/more', labelKey: 'nav.more', defaultLabel: 'More', icon: Menu, badgeKey: 'notifications' },

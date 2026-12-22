@@ -126,7 +126,7 @@ export function RoundDepartmentList({ round: initialRound }: RoundDepartmentList
               key={visit.id}
               onClick={() => handleVisitClick(visit)}
               className={cn(
-                'w-full flex items-start gap-3 p-4 rounded-lg border transition-all text-left',
+                'w-full flex items-start gap-3 p-4 rounded-lg border transition-all text-start',
                 isVisitCompleted
                   ? 'bg-green-50 border-green-200 dark:bg-green-950/20 dark:border-green-900/40'
                   : isSkipped

@@ -2,6 +2,7 @@ import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { hasPermission, hasRole } from '@/lib/auth/rbac';
+import { isEngineerRoundEnabled } from '@/lib/actions/engineer-rounds';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -45,7 +46,10 @@ export default async function MorePage() {
   const isAdmin = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const isBiomed = hasRole(roles, 'BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR');
   const isStaffOnly = hasRole(roles, 'STAFF', 'DEPT_MGR') && !isBiomed && !isAdmin;
-  const canViewReports = await hasPermission(user.id, roles, 'REPORTS', 'VIEW');
+  const [canViewReports, engineerRoundEnabled] = await Promise.all([
+    hasPermission(user.id, roles, 'REPORTS', 'VIEW'),
+    isEngineerRoundEnabled(),
+  ]);
 
   const formatRoleBadge = (role: string) => {
     const key = `roleCodes.${role}`;
@@ -138,13 +142,17 @@ export default async function MorePage() {
           {
             title: t('moreMenu.sections.maintenanceOps'),
             items: [
-              {
-                label: t('moreMenu.items.dailyRound'),
-                description: t('moreMenu.items.dailyRoundDesc'),
-                href: '/rounds',
-                icon: Route,
-                color: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-950',
-              },
+              ...(engineerRoundEnabled
+                ? [
+                    {
+                      label: t('moreMenu.items.dailyRound'),
+                      description: t('moreMenu.items.dailyRoundDesc'),
+                      href: '/rounds',
+                      icon: Route,
+                      color: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-950',
+                    },
+                  ]
+                : []),
               {
                 label: t('moreMenu.items.maintenance'),
                 description: t('moreMenu.items.maintenanceDesc'),

@@ -15,9 +15,12 @@ interface ComplianceSummary {
   totalEngineers: number;
   scheduledToday: number;
   completed: number;
+  covered?: number;
   inProgress: number;
   missed: number;
   offDuty: number;
+  scheduledHospitals?: number;
+  coveredHospitals?: number;
   complianceRate: number;
 }
 
@@ -27,7 +30,7 @@ interface TeamMemberRound {
   hospitalName: string;
   jobTitle?: string;
   isWorkingDay: boolean;
-  status: string; // 'completed' | 'in_progress' | 'pending' | 'off_duty' | 'missed'
+  status: string; // 'completed' | 'covered' | 'in_progress' | 'pending' | 'off_duty' | 'missed'
   round: {
     id: string;
     status: string;
@@ -116,7 +119,7 @@ export function ManagerRoundsDashboard({
             </div>
             <p className="text-2xl font-bold mt-1 text-foreground">{summary.scheduledToday}</p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              of {summary.totalEngineers} total engineers
+              of {summary.totalEngineers} active engineer{summary.totalEngineers !== 1 ? 's' : ''}
             </p>
           </CardContent>
         </Card>
@@ -143,7 +146,11 @@ export function ManagerRoundsDashboard({
             <p className="text-2xl font-bold mt-1 text-green-600 dark:text-green-400">
               {summary.completed}
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Rounds signed off</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              {summary.scheduledHospitals && summary.scheduledHospitals > 0 && (summary.coveredHospitals ?? 0) > 0
+                ? `${summary.coveredHospitals}/${summary.scheduledHospitals} hospital${summary.scheduledHospitals !== 1 ? 's' : ''} covered`
+                : 'Rounds signed off'}
+            </p>
           </CardContent>
         </Card>
 
@@ -161,7 +168,7 @@ export function ManagerRoundsDashboard({
             )}>
               {summary.complianceRate}%
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Round adherence</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Hospital coverage</p>
           </CardContent>
         </Card>
       </div>
@@ -189,6 +196,7 @@ export function ManagerRoundsDashboard({
           ) : (
             team.map((member) => {
               const isCompleted = member.status === 'completed';
+              const isCovered = member.status === 'covered';
               const isInProgress = member.status === 'in_progress';
               const isOffDuty = member.status === 'off_duty';
               const isMissed = member.status === 'missed';
@@ -202,6 +210,8 @@ export function ManagerRoundsDashboard({
                     <div className="mt-0.5 shrink-0">
                       {isCompleted ? (
                         <CheckCircle2 className="h-5 w-5 text-green-500" />
+                      ) : isCovered ? (
+                        <CheckCircle2 className="h-5 w-5 text-emerald-500/70" />
                       ) : isInProgress ? (
                         <Clock className="h-5 w-5 text-blue-500 animate-pulse" />
                       ) : isMissed ? (
@@ -257,6 +267,10 @@ export function ManagerRoundsDashboard({
                       {isCompleted ? (
                         <Badge className="bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20 text-xs">
                           Completed ({member.round?.completedDepartments}/{member.round?.totalDepartments})
+                        </Badge>
+                      ) : isCovered ? (
+                        <Badge variant="outline" className="bg-emerald-500/5 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-xs">
+                          Covered
                         </Badge>
                       ) : isInProgress ? (
                         <Badge className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 text-xs animate-pulse">

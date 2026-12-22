@@ -28,7 +28,15 @@
     "addNotes": "Add notes for this department...",
     "issues": "Issues Found",
     "noIssues": "No issues found",
-    "addIssue": "Report Issue"
+    "addIssue": "Report Issue",
+    "optional": "(optional)",
+    "quickNotesLabel": "Quick notes",
+    "presets": {
+      "allOk": "All devices OK",
+      "checkedWithStaff": "Checked with staff",
+      "noAccess": "No access / busy",
+      "followUp": "Follow-up needed"
+    }
   },
   "history": {
     "title": "Round History",

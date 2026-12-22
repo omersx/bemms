@@ -234,7 +234,9 @@ export function RoundHistoryClient({
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-muted-foreground">Completed Rounds</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {isAllEngineers ? 'Covered Days' : 'Completed Rounds'}
+              </p>
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
@@ -242,24 +244,7 @@ export function RoundHistoryClient({
                 {summary.completed}
               </span>
               <span className="text-xs text-muted-foreground">
-                of {summary.totalWorkingDays} {isAllEngineers ? 'shifts' : 'days'}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-muted-foreground">Missed Rounds</p>
-              <XCircle className="h-4 w-4 text-rose-500" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-bold tracking-tight text-rose-600 dark:text-rose-400">
-                {summary.missed}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {isAllEngineers ? 'missed shifts' : 'days'}
+                of {summary.totalWorkingDays} days
               </span>
             </div>
           </CardContent>
@@ -269,7 +254,26 @@ export function RoundHistoryClient({
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-muted-foreground">
-                {isAllEngineers ? 'Total Scheduled Shifts' : 'Scheduled Duty Days'}
+                {isAllEngineers ? 'Missed Days' : 'Missed Rounds'}
+              </p>
+              <XCircle className="h-4 w-4 text-rose-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-bold tracking-tight text-rose-600 dark:text-rose-400">
+                {summary.missed}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                days
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-muted-foreground">
+                Scheduled Duty Days
               </p>
               <CalendarIcon className="h-4 w-4 text-primary" />
             </div>
@@ -278,7 +282,7 @@ export function RoundHistoryClient({
                 {summary.totalWorkingDays}
               </span>
               <span className="text-xs text-muted-foreground">
-                {isAllEngineers ? 'engineer shifts' : 'working days'}
+                working days
               </span>
             </div>
           </CardContent>
@@ -540,7 +544,7 @@ export function RoundHistoryClient({
                     <p className="text-2xl font-bold text-foreground">
                       {initialCompliance.summary.complianceRate}%
                     </p>
-                    <p className="text-xs text-muted-foreground font-medium">Team Compliance</p>
+                    <p className="text-xs text-muted-foreground font-medium">Hospital Coverage</p>
                   </div>
                 </div>
 
@@ -554,6 +558,8 @@ export function RoundHistoryClient({
                       <div className="flex items-center gap-3 min-w-0">
                         {member.status === 'completed' ? (
                           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                        ) : member.status === 'covered' ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-500/70 shrink-0" />
                         ) : member.status === 'in_progress' ? (
                           <Clock className="h-4 w-4 text-blue-500 shrink-0 animate-pulse" />
                         ) : member.status === 'missed' ? (
@@ -575,6 +581,7 @@ export function RoundHistoryClient({
                           className={cn(
                             'text-xs capitalize',
                             member.status === 'completed' && 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10',
+                            member.status === 'covered' && 'border-emerald-500/20 text-emerald-600 dark:text-emerald-400 bg-emerald-500/5',
                             member.status === 'in_progress' && 'border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10',
                             member.status === 'missed' && 'border-rose-500/30 text-rose-600 dark:text-rose-400 bg-rose-500/10',
                             member.status === 'off_duty' && 'text-muted-foreground',

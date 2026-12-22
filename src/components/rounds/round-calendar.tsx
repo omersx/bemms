@@ -52,8 +52,11 @@ export interface CalendarDay {
     totalNotes: number;
     scheduledCount?: number;
     completedCount?: number;
+    coveredCount?: number;
     inProgressCount?: number;
     missedCount?: number;
+    scheduledHospitalCount?: number;
+    coveredHospitalCount?: number;
     teamBreakdown?: {
       id: string;
       name: string;
@@ -117,16 +120,24 @@ function DayRoundDetailsBody({
   const hasTeamBreakdown = Boolean(
     day.round?.teamBreakdown && day.round.teamBreakdown.length > 0
   );
+  const isHospitalCoverage = day.round?.scheduledHospitalCount !== undefined;
+  const headerProgressText = day.round
+    ? isHospitalCoverage && day.status === 'completed'
+      ? `Covered (${day.round.completedCount} of ${day.round.scheduledCount} completed)`
+      : isHospitalCoverage && day.status === 'partial'
+      ? `${day.round.coveredHospitalCount} of ${day.round.scheduledHospitalCount} hospitals covered`
+      : `${day.round.completedCount} of ${day.round.scheduledCount} done`
+    : '';
 
   return (
     <div className="space-y-3">
       {/* Team Breakdown in All Engineers View */}
       {hasTeamBreakdown && day.round?.teamBreakdown && (
         <div className="pt-2 border-t border-border/40 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
             <span>Biomedical Team on Duty</span>
             <span className="text-muted-foreground font-normal">
-              {day.round.completedCount} of {day.round.scheduledCount} done
+              {headerProgressText}
             </span>
           </div>
           <div className={cn('space-y-1.5 overflow-y-auto', interactive ? 'max-h-60 pr-1' : 'max-h-36')}>
@@ -148,6 +159,7 @@ function DayRoundDetailsBody({
                     className={cn(
                       'text-[11px] font-semibold capitalize',
                       eng.status === 'completed' && 'text-emerald-500',
+                      eng.status === 'covered' && 'text-emerald-600/80 dark:text-emerald-400/80',
                       eng.status === 'in_progress' && 'text-blue-500',
                       eng.status === 'missed' && 'text-rose-500',
                       eng.status === 'scheduled' && 'text-muted-foreground'
@@ -262,6 +274,10 @@ export function RoundCalendar({
 
   const todayStr = new Date().toISOString().split('T')[0];
   const isTeamView = engineerName?.toLowerCase().includes('all engineers');
+  const isMultiHospital = calendarDays.some(
+    (d) => (d.round?.scheduledHospitalCount ?? 0) > 1
+  );
+  const unitLabel = isTeamView && isMultiHospital ? 'hospital-days' : 'days';
 
   return (
     <div className="space-y-4">
@@ -330,7 +346,7 @@ export function RoundCalendar({
             {summary.complianceRate}% {isTeamView ? 'Team Compliance' : 'Monthly Compliance'}
           </Badge>
           <span className="text-xs text-muted-foreground hidden md:inline">
-            ({summary.completed}/{summary.totalWorkingDays} {isTeamView ? 'shifts' : 'days'})
+            ({summary.completed}/{summary.totalWorkingDays} {unitLabel})
           </span>
         </div>
       </div>
@@ -364,6 +380,7 @@ export function RoundCalendar({
 
               const isToday = day.date === todayStr;
               const hasTeamBreakdown = day.round?.scheduledCount !== undefined;
+              const hasHospitalCoverage = day.round?.scheduledHospitalCount !== undefined;
               const compactMetric = formatCompactCalendarMetric(day.round);
               const isInteractive = Boolean(day.round || day.isWorkingDay);
 
@@ -407,9 +424,15 @@ export function RoundCalendar({
                           {/* Status Badges */}
                           {day.status === 'completed' && (
                             <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 rounded">
-                              <CheckCircle2 className="h-3 w-3" />
-                              <span className="hidden md:inline">
-                                {hasTeamBreakdown ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done` : 'Done'}
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              <span className="hidden md:inline whitespace-nowrap">
+                                {hasHospitalCoverage
+                                  ? (day.round?.scheduledHospitalCount ?? 0) > 1
+                                    ? `${day.round?.coveredHospitalCount}/${day.round?.scheduledHospitalCount} Done`
+                                    : 'Completed'
+                                  : hasTeamBreakdown
+                                  ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done`
+                                  : 'Done'}
                               </span>
                             </span>
                           )}
@@ -417,7 +440,11 @@ export function RoundCalendar({
                             <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">
                               <AlertTriangle className="h-3 w-3" />
                               <span className="hidden md:inline">
-                                {hasTeamBreakdown ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done` : 'Partial'}
+                                {hasHospitalCoverage
+                                  ? `${day.round?.coveredHospitalCount}/${day.round?.scheduledHospitalCount} Covered`
+                                  : hasTeamBreakdown
+                                  ? `${day.round?.completedCount}/${day.round?.scheduledCount} Done`
+                                  : 'Partial'}
                               </span>
                             </span>
                           )}
@@ -433,7 +460,13 @@ export function RoundCalendar({
                             <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded">
                               <XCircle className="h-3 w-3" />
                               <span className="hidden md:inline">
-                                {hasTeamBreakdown ? `0/${day.round?.scheduledCount} Missed` : 'Missed'}
+                                {hasHospitalCoverage
+                                  ? (day.round?.scheduledHospitalCount ?? 0) > 1
+                                    ? `0/${day.round?.scheduledHospitalCount} Missed`
+                                    : 'Missed'
+                                  : hasTeamBreakdown
+                                  ? `0/${day.round?.scheduledCount} Missed`
+                                  : 'Missed'}
                               </span>
                             </span>
                           )}
@@ -548,7 +581,13 @@ export function RoundCalendar({
         </div>
 
         <div className="text-xs text-muted-foreground">
-          Showing <span className="font-semibold text-foreground">{summary.totalWorkingDays}</span> {isTeamView ? 'total scheduled engineer shifts' : 'scheduled working days'} for this month
+          Showing <span className="font-semibold text-foreground">{summary.totalWorkingDays}</span>{' '}
+          {isTeamView
+            ? isMultiHospital
+              ? 'scheduled hospital-days'
+              : 'scheduled duty days'
+            : 'scheduled working days'}{' '}
+          for this month
         </div>
       </div>
 

@@ -20,6 +20,10 @@ import {
   notifySupervisorsOnRoundStart,
   notifySupervisorsOnRoundComplete,
 } from '@/lib/notifications/dispatcher';
+import {
+  computeHospitalDayCoverage,
+  isActiveEngineerAccount,
+} from '@/lib/utils/round-calendar';
 
 // ── Helper: Check if Engineer's Round feature is enabled ────────────────────────
 
@@ -907,17 +911,29 @@ export async function getRoundCalendarData(input: unknown) {
       const lastDay = new Date(year, month, 0).getDate();
       const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
-      // Get all engineer profiles in org
-      const profiles = await db.query.engineerProfiles.findMany({
+      // Get all active engineer profiles in org
+      const rawProfiles = await db.query.engineerProfiles.findMany({
         where: session.organizationId
           ? eq(engineerProfiles.organizationId, session.organizationId)
           : undefined,
         with: {
           hospital: { columns: { id: true, name: true } },
-          user: { columns: { id: true, fullName: true, email: true } },
+          user: { columns: { id: true, fullName: true, email: true, accountStatus: true } },
         },
         orderBy: [asc(engineerProfiles.createdAt)],
       });
+      const profiles = rawProfiles.filter((p) =>
+        isActiveEngineerAccount(p.user?.accountStatus),
+      );
+      const coverageProfiles = rawProfiles.map((p) => ({
+        userId: p.userId,
+        fullName: p.user?.fullName || 'Engineer',
+        hospitalId: p.hospitalId || p.hospital?.id || null,
+        hospitalName: p.hospital?.name || '',
+        jobTitle: p.jobTitle || 'Biomedical Engineer',
+        workingDays: (p.workingDays as string[]) || [],
+        accountStatus: p.user?.accountStatus ?? null,
+      }));
 
       // Get all rounds in org for this month
       const rounds = await db.query.engineerRounds.findMany({
@@ -931,6 +947,7 @@ export async function getRoundCalendarData(input: unknown) {
         columns: {
           id: true,
           engineerId: true,
+          hospitalId: true,
           roundDate: true,
           status: true,
           totalDepartments: true,
@@ -951,97 +968,64 @@ export async function getRoundCalendarData(input: unknown) {
       today.setHours(0, 0, 0, 0);
 
       const calendarDays = [];
-      let totalScheduledShifts = 0;
-      let totalCompletedRounds = 0;
-      let totalMissedRounds = 0;
+      let totalScheduledHospitalDays = 0;
+      let totalCoveredHospitalDays = 0;
+      let totalMissedHospitalDays = 0;
 
       for (let day = 1; day <= lastDay; day++) {
         const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const dateObj = new Date(year, month - 1, day);
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         const dayName = dayNames[dateObj.getDay()];
-
-        // Engineers scheduled for this day
-        const scheduledEngineers = profiles.filter((p) => {
-          const workingDays = (p.workingDays as string[]) || [];
-          return workingDays.includes(dayName);
-        });
-
         const dayRounds = rounds.filter((r) => r.roundDate === dateStr);
         const isPast = dateObj < today;
 
-        totalScheduledShifts += scheduledEngineers.length;
-
-        let dayCompleted = 0;
-        let dayInProgress = 0;
-        let dayMissed = 0;
-
-        scheduledEngineers.forEach((p) => {
-          const r = dayRounds.find((round) => round.engineerId === p.userId);
-          if (r && r.status === 'completed') {
-            dayCompleted++;
-          } else if (r && r.status === 'in_progress') {
-            dayInProgress++;
-          } else if (isPast) {
-            dayMissed++;
-          }
+        const coverage = computeHospitalDayCoverage({
+          profiles: coverageProfiles,
+          rounds: dayRounds,
+          dayName,
+          isPast,
+          pendingStatus: 'scheduled',
         });
 
-        totalCompletedRounds += dayCompleted;
-        totalMissedRounds += dayMissed;
+        totalScheduledHospitalDays += coverage.scheduledHospitalCount;
+        totalCoveredHospitalDays += coverage.coveredHospitalCount;
+        totalMissedHospitalDays += coverage.missedHospitalCount;
 
-        let status: 'completed' | 'partial' | 'missed' | 'in_progress' | 'scheduled' | 'off_day';
-        if (scheduledEngineers.length === 0) {
-          status = 'off_day';
-        } else if (dayCompleted === scheduledEngineers.length && dayCompleted > 0) {
-          status = 'completed';
-        } else if (dayInProgress > 0) {
-          status = 'in_progress';
-        } else if (dayCompleted > 0) {
-          status = 'partial';
-        } else if (isPast) {
-          status = 'missed';
-        } else {
-          status = 'scheduled';
-        }
-
-        const totalDepts = dayRounds.reduce((acc, r) => acc + (r.totalDepartments || 0), 0);
-        const completedDepts = dayRounds.reduce((acc, r) => acc + (r.completedDepartments || 0), 0);
-        const totalIssues = dayRounds.reduce((acc, r) => acc + (r.totalIssuesReported || 0), 0);
-        const totalNotesCount = dayRounds.reduce((acc, r) => acc + (r.totalNotes || 0), 0);
+        const scheduledMembers = coverage.members.filter((m) => m.isWorkingDay);
 
         calendarDays.push({
           date: dateStr,
           day,
           dayName,
-          isWorkingDay: scheduledEngineers.length > 0,
-          status,
-          round: dayRounds.length > 0 || scheduledEngineers.length > 0 ? {
+          isWorkingDay: coverage.scheduledEngineersCount > 0,
+          status: coverage.dayStatus,
+          round: dayRounds.length > 0 || coverage.scheduledEngineersCount > 0 ? {
             id: dayRounds[0]?.id || '',
-            totalDepartments: totalDepts,
-            completedDepartments: completedDepts,
-            totalIssuesReported: totalIssues,
-            totalNotes: totalNotesCount,
-            scheduledCount: scheduledEngineers.length,
-            completedCount: dayCompleted,
-            inProgressCount: dayInProgress,
-            missedCount: dayMissed,
-            teamBreakdown: scheduledEngineers.map((p) => {
-              const r = dayRounds.find((round) => round.engineerId === p.userId);
-              return {
-                id: p.userId,
-                name: p.user?.fullName || 'Engineer',
-                hospital: p.hospital?.name || '',
-                status: r ? r.status : (isPast ? 'missed' : 'scheduled'),
-                roundId: r?.id,
-              };
-            }),
+            totalDepartments: coverage.totalDepartments,
+            completedDepartments: coverage.completedDepartments,
+            totalIssuesReported: coverage.totalIssuesReported,
+            totalNotes: coverage.totalNotes,
+            scheduledCount: coverage.scheduledEngineersCount,
+            completedCount: coverage.completedEngineersCount,
+            coveredCount: coverage.coveredEngineersCount,
+            inProgressCount: coverage.inProgressEngineersCount,
+            missedCount: coverage.missedEngineersCount,
+            scheduledHospitalCount: coverage.scheduledHospitalCount,
+            coveredHospitalCount: coverage.coveredHospitalCount,
+            teamBreakdown: scheduledMembers.map((m) => ({
+              id: m.profile.userId,
+              name: m.profile.fullName,
+              hospital: m.profile.hospitalName,
+              status: m.status,
+              roundId: m.round?.id,
+            })),
           } : null,
         });
       }
 
-      const complianceRate = totalScheduledShifts > 0
-        ? Math.round((totalCompletedRounds / totalScheduledShifts) * 100)
+      const complianceRate = totalScheduledHospitalDays > 0
+        ? Math.round((totalCoveredHospitalDays / totalScheduledHospitalDays) * 100)
         : 100;
 
       return {
@@ -1051,13 +1035,13 @@ export async function getRoundCalendarData(input: unknown) {
           year,
           engineerId: 'all',
           engineerName: 'All Engineers (Team Overview)',
-          hospitalName: `${profiles.length} Biomedical Engineers`,
+          hospitalName: `${profiles.length} Active Engineer${profiles.length !== 1 ? 's' : ''}`,
           workingDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
           calendarDays,
           summary: {
-            totalWorkingDays: totalScheduledShifts,
-            completed: totalCompletedRounds,
-            missed: totalMissedRounds,
+            totalWorkingDays: totalScheduledHospitalDays,
+            completed: totalCoveredHospitalDays,
+            missed: totalMissedHospitalDays,
             complianceRate,
           },
         },
@@ -1197,16 +1181,28 @@ export async function getTeamRoundCompliance(dateStr?: string) {
   const targetDate = dateStr || getTodayDate();
 
   try {
-    // Get all engineers in the organization
-    const profiles = await db.query.engineerProfiles.findMany({
+    // Get all engineer profiles in the organization (exclude inactive/deactivated accounts from roster)
+    const rawProfiles = await db.query.engineerProfiles.findMany({
       where: session.organizationId
         ? eq(engineerProfiles.organizationId, session.organizationId)
         : undefined,
       with: {
-        user: { columns: { id: true, fullName: true } },
+        user: { columns: { id: true, fullName: true, accountStatus: true } },
         hospital: { columns: { id: true, name: true } },
       },
     });
+    const activeProfiles = rawProfiles.filter((p) =>
+      isActiveEngineerAccount(p.user?.accountStatus),
+    );
+    const coverageProfiles = rawProfiles.map((p) => ({
+      userId: p.userId,
+      fullName: p.user?.fullName || 'Unknown',
+      hospitalId: p.hospitalId || p.hospital?.id || null,
+      hospitalName: p.hospital?.name || 'Unknown',
+      jobTitle: p.jobTitle || 'Biomedical Engineer',
+      workingDays: (p.workingDays as string[]) || [],
+      accountStatus: p.user?.accountStatus ?? null,
+    }));
 
     // Get all rounds for the target date
     const rounds = await db.query.engineerRounds.findMany({
@@ -1218,43 +1214,29 @@ export async function getTeamRoundCompliance(dateStr?: string) {
       ),
     });
 
-    const roundsByEngineer = Object.fromEntries(
-      rounds.map(r => [r.engineerId, r])
-    );
-
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const targetDayName = dayNames[new Date(targetDate + 'T00:00:00').getDay()];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const isPast = new Date(targetDate + 'T00:00:00') < today;
 
-    const team = profiles.map(p => {
-      const workingDays = (p.workingDays as string[]) || [];
-      const isWorkingDay = workingDays.includes(targetDayName);
-      const round = roundsByEngineer[p.userId];
-
-      let status: string;
-      if (!isWorkingDay) {
-        status = 'off_duty';
-      } else if (round) {
-        status = round.status;
-      } else {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const isPast = new Date(targetDate + 'T00:00:00') < today;
-        status = isPast ? 'missed' : 'pending';
-      }
-
-      return {
-        engineerId: p.userId,
-        engineerName: p.user?.fullName || 'Unknown',
-        hospitalName: p.hospital?.name || 'Unknown',
-        jobTitle: p.jobTitle || 'Biomedical Engineer',
-        isWorkingDay,
-        status,
-        round: round || null,
-      };
+    const coverage = computeHospitalDayCoverage({
+      profiles: coverageProfiles,
+      rounds,
+      dayName: targetDayName,
+      isPast,
+      pendingStatus: 'pending',
     });
 
-    const scheduledEngineers = team.filter(t => t.isWorkingDay);
-    const completedEngineers = team.filter(t => t.status === 'completed');
+    const team = coverage.members.map((m) => ({
+      engineerId: m.profile.userId,
+      engineerName: m.profile.fullName,
+      hospitalName: m.profile.hospitalName,
+      jobTitle: m.profile.jobTitle || 'Biomedical Engineer',
+      isWorkingDay: m.isWorkingDay,
+      status: m.status,
+      round: m.round || null,
+    }));
 
     return {
       success: true,
@@ -1262,14 +1244,17 @@ export async function getTeamRoundCompliance(dateStr?: string) {
         date: targetDate,
         team,
         summary: {
-          totalEngineers: profiles.length,
-          scheduledToday: scheduledEngineers.length,
-          completed: completedEngineers.length,
-          inProgress: team.filter(t => t.status === 'in_progress').length,
-          missed: team.filter(t => t.status === 'missed').length,
-          offDuty: team.filter(t => !t.isWorkingDay).length,
-          complianceRate: scheduledEngineers.length > 0
-            ? Math.round((completedEngineers.length / scheduledEngineers.length) * 100)
+          totalEngineers: activeProfiles.length,
+          scheduledToday: coverage.scheduledEngineersCount,
+          completed: coverage.completedEngineersCount,
+          covered: coverage.coveredEngineersCount,
+          inProgress: coverage.inProgressEngineersCount,
+          missed: coverage.missedEngineersCount,
+          offDuty: coverage.offDutyEngineersCount,
+          scheduledHospitals: coverage.scheduledHospitalCount,
+          coveredHospitals: coverage.coveredHospitalCount,
+          complianceRate: coverage.scheduledHospitalCount > 0
+            ? Math.round((coverage.coveredHospitalCount / coverage.scheduledHospitalCount) * 100)
             : 100,
         },
       },

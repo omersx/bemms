@@ -6,6 +6,7 @@ import { Header } from '@/components/layout/header';
 import { NavCountsProvider } from '@/components/providers/nav-counts-provider';
 import { CopilotShell } from '@/components/ai/CopilotShell';
 import { hasConfiguredCopilotProvider, isCopilotEnabled } from '@/lib/actions/ai-knowledge';
+import { isEngineerRoundEnabled } from '@/lib/actions/engineer-rounds';
 import { hasPermission } from '@/lib/auth/rbac';
 
 export default async function DashboardLayout({
@@ -22,7 +23,10 @@ export default async function DashboardLayout({
     | { id?: string; name?: string; fullName?: string; email?: string; roles?: string[]; organizationId?: string | null }
     | undefined;
 
-  const copilotEnabled = await isCopilotEnabled(sessionUser?.organizationId ?? undefined);
+  const [copilotEnabled, engineerRoundEnabled] = await Promise.all([
+    isCopilotEnabled(sessionUser?.organizationId ?? undefined),
+    isEngineerRoundEnabled(sessionUser?.organizationId ?? undefined),
+  ]);
   const roles = sessionUser?.roles || [];
   const canViewReports = sessionUser?.id
     ? await hasPermission(sessionUser.id, roles, 'REPORTS', 'VIEW')
@@ -36,6 +40,7 @@ export default async function DashboardLayout({
     email: sessionUser?.email || 'admin@hospital.org',
     roles,
     canViewReports,
+    engineerRoundEnabled,
   };
 
   return (
@@ -52,7 +57,7 @@ export default async function DashboardLayout({
             <main className="flex-1 w-full max-w-full overflow-x-hidden p-3 sm:p-4 md:p-6 pb-24 md:pb-6">{children}</main>
           </CopilotShell>
         </div>
-        <MobileNav roles={roles} />
+        <MobileNav roles={roles} engineerRoundEnabled={engineerRoundEnabled} />
       </div>
     </NavCountsProvider>
   );

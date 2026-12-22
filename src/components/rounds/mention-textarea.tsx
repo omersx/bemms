@@ -17,6 +17,7 @@ interface MentionTextareaProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  inlineDropdown?: boolean;
 }
 
 export function MentionTextarea({
@@ -26,6 +27,7 @@ export function MentionTextarea({
   placeholder = 'Add a note... Use @device to mention specific devices',
   className,
   disabled,
+  inlineDropdown = false,
 }: MentionTextareaProps) {
   const [showDropdown, setShowDropdown] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -133,7 +135,12 @@ export function MentionTextarea({
       />
 
       {showDropdown && filteredDevices.length > 0 && (
-        <div className="absolute z-50 mt-1 w-full max-h-48 overflow-y-auto rounded-md border bg-popover p-1 shadow-md animate-in fade-in-0 zoom-in-95">
+        <div
+          className={cn(
+            'mt-1.5 w-full max-h-44 overflow-y-auto rounded-md border bg-popover p-1 shadow-md animate-in fade-in-0 zoom-in-95',
+            inlineDropdown ? 'relative z-10' : 'absolute z-50'
+          )}
+        >
           <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
             Devices in this department
           </div>
@@ -158,7 +165,7 @@ export function MentionTextarea({
                 <span className="text-xs text-muted-foreground">{device.internalCode}</span>
               </div>
               <span className={cn(
-                'ml-auto text-[10px] px-1.5 py-0.5 rounded-full',
+                'ms-auto shrink-0 text-[10px] px-1.5 py-0.5 rounded-full',
                 device.currentStatusCode === 'operational'
                   ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                   : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
