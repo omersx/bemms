@@ -222,6 +222,7 @@ export function CopilotProvider({
       let streamedLatencyMs: number | undefined;
       let resolvedSessionId: string | undefined = sessionId;
       const collectedSteps: AgentStep[] = [];
+      let stepsSnapshot: AgentStep[] = [];
 
       try {
         const response = await fetch('/api/ai/copilot/stream', {
@@ -264,10 +265,13 @@ export function CopilotProvider({
 
             try {
               const step: AgentStep = JSON.parse(line.slice(6));
-              collectedSteps.push(step);
 
-              // Update active steps for UI
-              setActiveSteps([...collectedSteps]);
+              // Avoid storing thousands of text_delta chunks in collectedSteps (prevents O(N^2) cloning/memory churn)
+              if (step.type !== 'text_delta') {
+                collectedSteps.push(step);
+                stepsSnapshot = [...collectedSteps];
+                setActiveSteps(stepsSnapshot);
+              }
 
               // Process step-specific state
               switch (step.type) {
@@ -284,7 +288,7 @@ export function CopilotProvider({
                     if (existing) {
                       return prev.map((m) =>
                         m.id === assistantMsgId
-                          ? { ...m, content: streamedContent, steps: [...collectedSteps] }
+                          ? { ...m, content: streamedContent, steps: stepsSnapshot }
                           : m
                       );
                     }
@@ -295,7 +299,7 @@ export function CopilotProvider({
                         id: assistantMsgId,
                         role: 'assistant' as const,
                         content: streamedContent,
-                        steps: [...collectedSteps],
+                        steps: stepsSnapshot,
                         createdAt: new Date(),
                       },
                     ];

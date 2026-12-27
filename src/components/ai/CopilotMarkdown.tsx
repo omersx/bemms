@@ -16,122 +16,99 @@
  * Designed for streaming output: incomplete markers render cleanly as text.
  */
 
-import React, { Fragment } from 'react';
+import React, { Fragment, useMemo } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import {
   isSafeHref,
+  parseInlineTokens,
   parseMarkdownBlocks,
   type MarkdownBlock,
+  type MarkdownInlineToken,
 } from '@/lib/ai/orchestrator/markdown';
 
-export { isSafeHref, parseMarkdownBlocks, type MarkdownBlock };
+export { isSafeHref, parseInlineTokens, parseMarkdownBlocks, type MarkdownBlock, type MarkdownInlineToken };
 
-/**
- * Combined inline token regex:
- * 1: inline code `...`
- * 2/3: link [label](url)
- * 4: bold+italic ***...***
- * 5: bold **...**
- * 6: bold __...__
- * 7: strikethrough ~~...~~
- * 8: italic *...*
- * 9: italic _..._
- */
-const INLINE_RE =
-  /`([^`\n]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*\*([^*\n]+?)\*\*\*|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|~~([^~\n]+?)~~|\*([^*\n]+?)\*|(?<![\p{L}\p{N}])_([^_\n]+?)_(?![\p{L}\p{N}])/gu;
+function renderInlineTokens(tokens: MarkdownInlineToken[], keyPrefix: string): React.ReactNode[] {
+  return tokens.map((token, idx) => {
+    const key = `${keyPrefix}-${idx}`;
 
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
-  const nodes: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let tokenIdx = 0;
-  INLINE_RE.lastIndex = 0;
+    switch (token.type) {
+      case 'text':
+        return <Fragment key={key}>{token.text}</Fragment>;
 
-  let match: RegExpExecArray | null;
-  while ((match = INLINE_RE.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
+      case 'code':
+        return (
+          <code
+            key={key}
+            className="rounded bg-background/80 border border-border/60 px-1 py-0.5 font-mono text-[0.82em] break-all"
+          >
+            {token.code}
+          </code>
+        );
 
-    const key = `${keyPrefix}-${tokenIdx++}`;
-    const [full, code, linkLabel, linkUrl, boldItalic, boldStar, boldUnder, strike, italicStar, italicUnder] = match;
-
-    if (code !== undefined) {
-      nodes.push(
-        <code
-          key={key}
-          className="rounded bg-background/80 border border-border/60 px-1 py-0.5 font-mono text-[0.82em] break-all"
-        >
-          {code}
-        </code>,
-      );
-    } else if (linkLabel !== undefined && linkUrl !== undefined) {
-      if (isSafeHref(linkUrl)) {
-        const isInternal = linkUrl.startsWith('/') || linkUrl.startsWith('#');
+      case 'link': {
+        if (!isSafeHref(token.url)) {
+          return <Fragment key={key}>{token.raw}</Fragment>;
+        }
+        const isInternal = token.url.startsWith('/') || token.url.startsWith('#');
         if (isInternal) {
-          nodes.push(
+          return (
             <Link
               key={key}
-              href={linkUrl}
+              href={token.url}
               className="text-primary underline underline-offset-2 hover:opacity-80 font-medium"
             >
-              {renderInline(linkLabel, `${key}-lnk`)}
-            </Link>,
-          );
-        } else {
-          nodes.push(
-            <a
-              key={key}
-              href={linkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary underline underline-offset-2 hover:opacity-80 font-medium"
-            >
-              {renderInline(linkLabel, `${key}-lnk`)}
-            </a>,
+              {renderInlineTokens(token.label, `${key}-lnk`)}
+            </Link>
           );
         }
-      } else {
-        nodes.push(full);
+        return (
+          <a
+            key={key}
+            href={token.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary underline underline-offset-2 hover:opacity-80 font-medium"
+          >
+            {renderInlineTokens(token.label, `${key}-lnk`)}
+          </a>
+        );
       }
-    } else if (boldItalic !== undefined) {
-      nodes.push(
-        <strong key={key} className="font-semibold">
-          <em>{renderInline(boldItalic, `${key}-bi`)}</em>
-        </strong>,
-      );
-    } else if (boldStar !== undefined || boldUnder !== undefined) {
-      const inner = boldStar ?? boldUnder ?? '';
-      nodes.push(
-        <strong key={key} className="font-semibold text-foreground">
-          {renderInline(inner, `${key}-b`)}
-        </strong>,
-      );
-    } else if (strike !== undefined) {
-      nodes.push(
-        <del key={key} className="line-through opacity-75">
-          {renderInline(strike, `${key}-s`)}
-        </del>,
-      );
-    } else if (italicStar !== undefined || italicUnder !== undefined) {
-      const inner = italicStar ?? italicUnder ?? '';
-      nodes.push(
-        <em key={key} className="italic">
-          {renderInline(inner, `${key}-i`)}
-        </em>,
-      );
-    } else {
-      nodes.push(full);
+
+      case 'boldItalic':
+        return (
+          <strong key={key} className="font-semibold">
+            <em>{renderInlineTokens(token.children, `${key}-bi`)}</em>
+          </strong>
+        );
+
+      case 'bold':
+        return (
+          <strong key={key} className="font-semibold text-foreground">
+            {renderInlineTokens(token.children, `${key}-b`)}
+          </strong>
+        );
+
+      case 'strike':
+        return (
+          <del key={key} className="line-through opacity-75">
+            {renderInlineTokens(token.children, `${key}-s`)}
+          </del>
+        );
+
+      case 'italic':
+        return (
+          <em key={key} className="italic">
+            {renderInlineTokens(token.children, `${key}-i`)}
+          </em>
+        );
     }
+  });
+}
 
-    lastIndex = match.index + full.length;
-  }
-
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
-
-  return nodes;
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  return renderInlineTokens(parseInlineTokens(text), keyPrefix);
 }
 
 interface CopilotMarkdownProps {
@@ -140,7 +117,7 @@ interface CopilotMarkdownProps {
 }
 
 export function CopilotMarkdown({ content, className }: CopilotMarkdownProps) {
-  const blocks = parseMarkdownBlocks(content);
+  const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
 
   return (
     <div className={cn('space-y-2 text-sm leading-relaxed break-words min-w-0', className)}>

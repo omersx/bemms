@@ -22,6 +22,81 @@ const OL_ITEM_RE = /^\s*\d+[.)]\s+(.*)$/;
 const BLOCKQUOTE_RE = /^\s*>\s?(.*)$/;
 const TABLE_SEP_RE = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/;
 
+export type MarkdownInlineToken =
+  | { type: 'text'; text: string }
+  | { type: 'code'; code: string }
+  | { type: 'link'; label: MarkdownInlineToken[]; url: string; raw: string }
+  | { type: 'boldItalic'; children: MarkdownInlineToken[] }
+  | { type: 'bold'; children: MarkdownInlineToken[] }
+  | { type: 'strike'; children: MarkdownInlineToken[] }
+  | { type: 'italic'; children: MarkdownInlineToken[] };
+
+export const MAX_INLINE_DEPTH = 6;
+
+const INLINE_PATTERN =
+  '`([^`\\n]+)`|\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|\\*\\*\\*([^*\\n]+?)\\*\\*\\*|\\*\\*([^*\\n]+?)\\*\\*|__([^_\\n]+?)__|~~([^~\\n]+?)~~|\\*([^*\\n]+?)\\*|(?<![\\p{L}\\p{N}])_([^_\\n]+?)_(?![\\p{L}\\p{N}])';
+
+/**
+ * Parse inline markdown into a safe AST.
+ *
+ * Uses a fresh `RegExp` instance per recursive call so nested formatting
+ * (e.g. bold links or italic inside bold) can never reset a shared global
+ * regex's `lastIndex` and cause an infinite loop.
+ */
+export function parseInlineTokens(text: string, depth = 0): MarkdownInlineToken[] {
+  if (!text) return [];
+  if (depth > MAX_INLINE_DEPTH) {
+    return [{ type: 'text', text }];
+  }
+
+  const tokens: MarkdownInlineToken[] = [];
+  let lastIndex = 0;
+  const inlineRe = new RegExp(INLINE_PATTERN, 'gu');
+
+  let match: RegExpExecArray | null;
+  while ((match = inlineRe.exec(text)) !== null) {
+    if (match[0].length === 0) {
+      inlineRe.lastIndex++;
+      continue;
+    }
+
+    if (match.index > lastIndex) {
+      tokens.push({ type: 'text', text: text.slice(lastIndex, match.index) });
+    }
+
+    const [full, code, linkLabel, linkUrl, boldItalic, boldStar, boldUnder, strike, italicStar, italicUnder] = match;
+
+    if (code !== undefined) {
+      tokens.push({ type: 'code', code });
+    } else if (linkLabel !== undefined && linkUrl !== undefined) {
+      tokens.push({
+        type: 'link',
+        label: parseInlineTokens(linkLabel, depth + 1),
+        url: linkUrl,
+        raw: full,
+      });
+    } else if (boldItalic !== undefined) {
+      tokens.push({ type: 'boldItalic', children: parseInlineTokens(boldItalic, depth + 1) });
+    } else if (boldStar !== undefined || boldUnder !== undefined) {
+      tokens.push({ type: 'bold', children: parseInlineTokens(boldStar ?? boldUnder ?? '', depth + 1) });
+    } else if (strike !== undefined) {
+      tokens.push({ type: 'strike', children: parseInlineTokens(strike, depth + 1) });
+    } else if (italicStar !== undefined || italicUnder !== undefined) {
+      tokens.push({ type: 'italic', children: parseInlineTokens(italicStar ?? italicUnder ?? '', depth + 1) });
+    } else {
+      tokens.push({ type: 'text', text: full });
+    }
+
+    lastIndex = match.index + full.length;
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push({ type: 'text', text: text.slice(lastIndex) });
+  }
+
+  return tokens;
+}
+
 /**
  * Allow only safe relative app routes or http(s)/mailto URLs.
  */

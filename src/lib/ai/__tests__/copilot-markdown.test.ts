@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { isSafeHref, parseMarkdownBlocks } from '../orchestrator/markdown';
+import { isSafeHref, parseInlineTokens, parseMarkdownBlocks } from '../orchestrator/markdown';
 
 describe('CopilotMarkdown helpers', () => {
   it('parses headings, lists, paragraphs, code blocks, blockquotes, and tables', () => {
@@ -67,5 +67,43 @@ line 2
     expect(isSafeHref('javascript:alert(1)')).toBe(false);
     expect(isSafeHref('data:text/html,<script>alert(1)</script>')).toBe(false);
     expect(isSafeHref('//evil.com/phish')).toBe(false);
+  });
+
+  it('parses repeated and nested inline markdown without infinite regex recursion', () => {
+    const sample =
+      '**Scope:** All devices **Query:** `statusCode = waiting_for_parts` **Result: 1 device found** ' +
+      '[**Patient Monitor**](/devices/123) ***bold italic*** ~~strike~~ _em_';
+
+    const t0 = Date.now();
+    const tokens = parseInlineTokens(sample);
+    const elapsedMs = Date.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(100);
+    expect(tokens.some((t) => t.type === 'bold')).toBe(true);
+    expect(tokens.some((t) => t.type === 'code' && t.code === 'statusCode = waiting_for_parts')).toBe(true);
+    const link = tokens.find((t) => t.type === 'link');
+    expect(link && link.type === 'link' ? link.url : '').toBe('/devices/123');
+    expect(link && link.type === 'link' ? link.label[0].type : '').toBe('bold');
+  });
+
+  it('terminates quickly on adversarial markdown inputs and deep nesting', () => {
+    const bt = String.fromCharCode(96);
+    const adversarial = [
+      '*'.repeat(2000) + 'a',
+      '**'.repeat(1000) + 'unclosed bold',
+      '[link](http://example.com'.repeat(300),
+      '['.repeat(1000) + 'a]b',
+      '**الحالة:** جاهز ' + bt + 'HOSP-ICU-002' + bt + ' — [التفاصيل](/devices/123) '.repeat(200),
+      'a'.repeat(50000),
+      bt.repeat(1000) + 'code',
+      '******~~__*deep*__~~******',
+    ];
+
+    for (const input of adversarial) {
+      const t0 = Date.now();
+      const tokens = parseInlineTokens(input);
+      expect(Date.now() - t0).toBeLessThan(200);
+      expect(tokens.length).toBeGreaterThan(0);
+    }
   });
 });
