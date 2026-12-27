@@ -127,7 +127,7 @@ export const mcpServerUpsertSchema = z.object({
   approvalRequired: z.array(z.string().trim().min(1).max(120)).max(200).optional(),
   blockedTools: z.array(z.string().trim().min(1).max(120)).max(200).optional(),
   maxConcurrency: z.coerce.number().int().min(1).max(20).default(3),
-  connectTimeoutMs: z.coerce.number().int().min(1000).max(60000).default(10000),
+  connectTimeoutMs: z.coerce.number().int().min(1000).max(120000).default(45000),
   callTimeoutMs: z.coerce.number().int().min(5000).max(120000).default(30000),
   idleTimeoutMs: z.coerce.number().int().min(10000).max(3600000).default(300000),
   changeReason: z.string().trim().max(300).optional(),
@@ -215,10 +215,31 @@ export const kbDocumentIdSchema = z
   .trim()
   .min(3)
   .max(200)
-  .refine((val) => val.endsWith('.md'), { message: 'Document must be a .md file' })
+  .refine(
+    (val) => val.endsWith('.md') || /^db:[a-z0-9][a-z0-9/_-]*$/i.test(val),
+    { message: 'Document must be a .md file or db: document slug' },
+  )
   .refine((val) => !val.includes('..') && !val.startsWith('/') && !val.includes('\\'), {
     message: 'Invalid document identifier',
   });
+
+export const kbPdfUploadMetaSchema = z.object({
+  title: z.string().trim().min(2, 'Title is required').max(180),
+  category: kbCategorySchema.default('manufacturer-manual'),
+  filename: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[a-z0-9][a-z0-9-]*$/, 'Slug must be lowercase letters, numbers, and hyphens only'),
+  equipmentTypes: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  keywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  manufacturer: z.string().trim().max(100).optional(),
+  modelNumber: z.string().trim().max(100).optional(),
+  overwrite: z.boolean().default(false),
+  generateAiSummaries: z.boolean().default(true),
+  storeBinaryFile: z.boolean().default(true),
+});
 
 export const aiAuditEventFilterSchema = z.enum([
   'all',
@@ -237,4 +258,42 @@ export type AIAuditEventFilter = z.infer<typeof aiAuditEventFilterSchema>;
 export const aiAuditQuerySchema = z.object({
   eventType: aiAuditEventFilterSchema.optional().default('all'),
   limit: z.coerce.number().int().min(5).max(100).default(40),
+});
+
+// ── Agent Skills Validators ───────────────────────────────────────────────────
+
+export const skillIdSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(64)
+  .regex(/^[a-z0-9][a-z0-9-]*$/, 'Skill ID must use lowercase letters, numbers, and hyphens');
+
+export const skillContextTypeSchema = z.enum([
+  'device',
+  'ticket',
+  'maintenance_task',
+  'department',
+  'general',
+]);
+
+export const skillUpsertSchema = z.object({
+  skillId: skillIdSchema,
+  name: z.string().trim().min(2, 'Skill name is required').max(100),
+  description: z.string().trim().min(5, 'Description is required').max(300),
+  enabled: z.boolean().optional().default(true),
+  triggerKeywords: z.array(z.string().trim().min(1).max(60)).min(1, 'Add at least one trigger keyword').max(25),
+  relevantContextTypes: z.array(skillContextTypeSchema).min(1).default(['device', 'general']),
+  requiredTools: z.array(z.string().trim().min(1).max(80)).max(15).default([]),
+  systemPromptAddition: z.string().trim().min(20, 'Prompt instructions must be at least 20 characters').max(12000),
+});
+
+export const skillToggleSchema = z.object({
+  skillId: skillIdSchema,
+  enabled: z.boolean(),
+});
+
+export const skillAiDraftSchema = z.object({
+  goal: z.string().trim().min(5, 'Describe what the new skill should do').max(1000),
+  targetContext: skillContextTypeSchema.optional(),
 });

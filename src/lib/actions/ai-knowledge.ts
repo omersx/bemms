@@ -351,6 +351,62 @@ async function executeProposedAction(
       return createTicket(payload);
     }
 
+    case 'skill.propose_create': {
+      if (!(_actor.roles || []).includes('SYS_ADMIN')) {
+        return {
+          success: false,
+          error: 'Only System Administrators (SYS_ADMIN) can approve creating Copilot skills.',
+        };
+      }
+      const { skillProposeInputSchema, filterSafeSkillTools } = await import('@/lib/ai/tools/skill/propose-create');
+      const { upsertSkillInDb } = await import('@/lib/ai/skills/db-store');
+      const { createAuditLog } = await import('@/lib/audit');
+
+      const parsed = skillProposeInputSchema.safeParse(payload);
+      if (!parsed.success) {
+        return {
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Invalid skill proposal payload',
+        };
+      }
+
+      const d = parsed.data;
+      const saved = await upsertSkillInDb({
+        skillId: d.skillId,
+        name: d.name,
+        description: d.description,
+        enabled: true,
+        triggerKeywords: d.triggerKeywords,
+        relevantContextTypes: d.relevantContextTypes,
+        requiredTools: filterSafeSkillTools(d.requiredTools),
+        systemPromptAddition: d.systemPromptAddition,
+        actorUserId: _actor.id,
+      });
+
+      await createAuditLog({
+        actionType: 'CREATE',
+        entityType: 'ai_copilot_skill',
+        entityId: saved.id,
+        actorUserId: _actor.id,
+        organizationId: _actor.organizationId,
+        newState: {
+          name: saved.name,
+          triggerKeywords: saved.triggerKeywords,
+          requiredTools: saved.requiredTools,
+        },
+        changeReason: `Approved AI-created Copilot skill "${saved.name}" (${saved.id})`,
+      });
+
+      return {
+        success: true,
+        data: {
+          skillId: saved.id,
+          name: saved.name,
+          text: `Agent Skill "${saved.name}" (${saved.id}) has been created and activated.`,
+        },
+      };
+    }
+
     default: {
       if (toolName.startsWith('mcp.')) {
         const { initializeMCPServers } = await import('@/lib/ai/mcp/server-registry');

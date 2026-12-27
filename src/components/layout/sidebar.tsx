@@ -7,7 +7,7 @@ import {
   LayoutDashboard, QrCode, Monitor, TicketCheck, Wrench, BarChart3,
   Bell, Settings, Activity, ChevronLeft, ChevronRight, AlertTriangle,
   ClipboardList, Calendar, CheckSquare, Building2, UsersRound, PlusCircle,
-  Inbox, LogOut, Route
+  Inbox, LogOut, Route, Sparkles
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { cn } from '@/lib/utils'
@@ -28,6 +28,7 @@ interface SidebarProps {
     roles: string[];
     canViewReports?: boolean;
     engineerRoundEnabled?: boolean;
+    copilotEnabled?: boolean;
   }
 }
 
@@ -48,6 +49,7 @@ const STAFF_LINKS: SidebarLink[] = [
   { href: '/tickets/create', label: 'Report Problem', labelKey: 'nav.reportProblem', icon: PlusCircle },
   { href: '/tickets', label: 'My Tickets', labelKey: 'nav.myTickets', icon: TicketCheck, badgeKey: 'tickets' },
   { href: '/engineering-team', label: 'Engineering Team', labelKey: 'nav.engineeringTeam', icon: UsersRound },
+  { href: '/copilot', label: 'AI Copilot', labelKey: 'nav.copilot', icon: Sparkles },
   { href: '/notifications', label: 'Notifications', labelKey: 'nav.notifications', icon: Bell, badgeKey: 'notifications' },
 ]
 
@@ -62,6 +64,7 @@ const ENGINEER_LINKS: SidebarLink[] = [
   { href: '/team', label: 'Engineering Team', labelKey: 'nav.engineeringTeam', icon: UsersRound },
   { href: '/maintenance', label: 'Maintenance', labelKey: 'nav.maintenance', icon: Wrench, badgeKey: 'maintenance' },
   { href: '/reports', label: 'Reports', labelKey: 'nav.reports', icon: BarChart3 },
+  { href: '/copilot', label: 'AI Copilot', labelKey: 'nav.copilot', icon: Sparkles },
   { href: '/notifications', label: 'Notifications', labelKey: 'nav.notifications', icon: Bell, badgeKey: 'notifications' },
 ]
 
@@ -76,6 +79,7 @@ const FULL_LINKS: SidebarLink[] = [
   { href: '/tickets', label: 'Helpdesk Tickets', labelKey: 'nav.helpdeskTickets', icon: TicketCheck, badgeKey: 'tickets' },
   { href: '/maintenance', label: 'Maintenance', labelKey: 'nav.maintenance', icon: Wrench, badgeKey: 'maintenance' },
   { href: '/reports', label: 'Reports', labelKey: 'nav.reports', icon: BarChart3 },
+  { href: '/copilot', label: 'AI Copilot', labelKey: 'nav.copilot', icon: Sparkles },
   { href: '/notifications', label: 'Notifications', labelKey: 'nav.notifications', icon: Bell, badgeKey: 'notifications' },
 ]
 
@@ -117,6 +121,7 @@ export function Sidebar({ user }: SidebarProps) {
   const links = getSidebarLinks(user.roles).filter((link) => {
     if (link.href === '/reports' && user.canViewReports === false) return false
     if (link.href === '/rounds' && user.engineerRoundEnabled === false) return false
+    if (link.href === '/copilot' && !user.copilotEnabled) return false
     return true
   })
   const tooltipSide = isRtl ? 'left' : 'right'

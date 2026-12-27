@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { eq, and, or, ilike, inArray, desc } from 'drizzle-orm';
+import { aliasedTable, and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   serviceTickets, devices, departments, hospitals, users,
@@ -14,6 +14,7 @@ import { registerTool } from '../registry';
 import { resolveUserKnowledgeScope } from '../../knowledge/scope';
 import type { ToolDefinition, ToolResult } from '../types';
 import type { SessionUser } from '@/lib/auth/types';
+import { buildTicketConditions } from './filters';
 
 const inputSchema = z.object({
   text: z.string().max(200).optional(),
@@ -23,7 +24,11 @@ const inputSchema = z.object({
   deviceId: z.string().uuid().optional(),
   departmentId: z.string().uuid().optional(),
   assignedEngineerId: z.string().uuid().optional(),
-  limit: z.number().int().min(1).max(20).default(10),
+  dateFrom: z.string().max(40).optional(),
+  dateTo: z.string().max(40).optional(),
+  sortBy: z.enum(['newest', 'oldest']).default('newest'),
+  offset: z.number().int().min(0).max(10000).default(0),
+  limit: z.number().int().min(1).max(50).default(10),
 });
 
 type TicketSearchInput = z.infer<typeof inputSchema>;
@@ -44,11 +49,19 @@ interface TicketSearchResult {
     hospital: string | null;
     assignedEngineer: string | null;
     reportedBy: string | null;
+    triagedBy: string | null;
+    resolvedBy: string | null;
+    closedBy: string | null;
     reportedAt: string;
+    triagedAt: string | null;
     resolvedAt: string | null;
+    closedAt: string | null;
     url: string;
   }>;
   totalFound: number;
+  totalMatching: number;
+  offset: number;
+  truncated: boolean;
 }
 
 async function executeTicketSearch(
@@ -61,35 +74,11 @@ async function executeTicketSearch(
       return { success: false, error: 'No organization context' };
     }
 
-    const conditions = [eq(serviceTickets.organizationId, scope.organizationId)];
-
-    if (!scope.isUnrestricted) {
-      if (scope.hospitalIds.length > 0) {
-        conditions.push(inArray(serviceTickets.hospitalId, scope.hospitalIds));
-      }
-      if (scope.departmentIds.length > 0) {
-        conditions.push(inArray(serviceTickets.departmentId, scope.departmentIds));
-      }
+    const { conditions, error } = buildTicketConditions(scope, input);
+    if (error) {
+      return { success: false, error };
     }
 
-    if (input.statusCode) {
-      conditions.push(eq(serviceTickets.statusCode, input.statusCode as any));
-    }
-    if (input.priorityCode) {
-      conditions.push(eq(serviceTickets.priorityCode, input.priorityCode as any));
-    }
-    if (input.ticketType) {
-      conditions.push(eq(serviceTickets.ticketType, input.ticketType as any));
-    }
-    if (input.deviceId) {
-      conditions.push(eq(serviceTickets.deviceId, input.deviceId));
-    }
-    if (input.departmentId) {
-      conditions.push(eq(serviceTickets.departmentId, input.departmentId));
-    }
-    if (input.assignedEngineerId) {
-      conditions.push(eq(serviceTickets.assignedEngineerUserId, input.assignedEngineerId));
-    }
     if (input.text) {
       const pattern = `%${input.text}%`;
       conditions.push(
@@ -101,7 +90,23 @@ async function executeTicketSearch(
       );
     }
 
-    const reporterAlias = users;
+    const whereClause = and(...conditions);
+    const assignedEngineerUser = aliasedTable(users, 'ticket_assigned_engineer');
+    const reporterUser = aliasedTable(users, 'ticket_reporter');
+    const triagedByUser = aliasedTable(users, 'ticket_triaged_by');
+    const resolvedByUser = aliasedTable(users, 'ticket_resolved_by');
+    const closedByUser = aliasedTable(users, 'ticket_closed_by');
+    const orderClause =
+      input.sortBy === 'oldest'
+        ? asc(serviceTickets.reportedAt)
+        : desc(serviceTickets.reportedAt);
+
+    const [countRow] = await db
+      .select({ totalMatching: sql<number>`count(*)::int` })
+      .from(serviceTickets)
+      .where(whereClause);
+
+    const totalMatching = Number(countRow?.totalMatching ?? 0);
 
     const rows = await db
       .select({
@@ -117,16 +122,29 @@ async function executeTicketSearch(
         deviceName: devices.name,
         departmentName: departments.name,
         hospitalName: hospitals.name,
+        assignedEngineerName: assignedEngineerUser.fullName,
+        reportedByName: reporterUser.fullName,
+        triagedByName: triagedByUser.fullName,
+        resolvedByName: resolvedByUser.fullName,
+        closedByName: closedByUser.fullName,
         reportedAt: serviceTickets.reportedAt,
+        triagedAt: serviceTickets.triagedAt,
         resolvedAt: serviceTickets.resolvedAt,
+        closedAt: serviceTickets.closedAt,
       })
       .from(serviceTickets)
       .leftJoin(devices, eq(serviceTickets.deviceId, devices.id))
       .leftJoin(departments, eq(serviceTickets.departmentId, departments.id))
       .leftJoin(hospitals, eq(serviceTickets.hospitalId, hospitals.id))
-      .where(and(...conditions))
-      .orderBy(desc(serviceTickets.reportedAt))
-      .limit(input.limit);
+      .leftJoin(assignedEngineerUser, eq(serviceTickets.assignedEngineerUserId, assignedEngineerUser.id))
+      .leftJoin(reporterUser, eq(serviceTickets.reportedByUserId, reporterUser.id))
+      .leftJoin(triagedByUser, eq(serviceTickets.triagedByUserId, triagedByUser.id))
+      .leftJoin(resolvedByUser, eq(serviceTickets.resolvedByUserId, resolvedByUser.id))
+      .leftJoin(closedByUser, eq(serviceTickets.closedByUserId, closedByUser.id))
+      .where(whereClause)
+      .orderBy(orderClause)
+      .limit(input.limit)
+      .offset(input.offset);
 
     const result: TicketSearchResult = {
       tickets: rows.map((r) => ({
@@ -142,13 +160,21 @@ async function executeTicketSearch(
         deviceId: r.deviceId,
         department: r.departmentName,
         hospital: r.hospitalName,
-        assignedEngineer: null,
-        reportedBy: null,
+        assignedEngineer: r.assignedEngineerName,
+        reportedBy: r.reportedByName,
+        triagedBy: r.triagedByName,
+        resolvedBy: r.resolvedByName,
+        closedBy: r.closedByName,
         reportedAt: r.reportedAt.toISOString(),
+        triagedAt: r.triagedAt?.toISOString() ?? null,
         resolvedAt: r.resolvedAt?.toISOString() ?? null,
+        closedAt: r.closedAt?.toISOString() ?? null,
         url: `/tickets/${r.id}`,
       })),
       totalFound: rows.length,
+      totalMatching,
+      offset: input.offset,
+      truncated: input.offset + rows.length < totalMatching,
     };
 
     return {
@@ -156,16 +182,17 @@ async function executeTicketSearch(
       data: result,
       sourceRecordIds: rows.map((r) => r.id),
     };
-  } catch (error: any) {
-    return { success: false, error: error.message || 'Ticket search failed' };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Ticket search failed';
+    return { success: false, error: message };
   }
 }
 
 const ticketSearchTool: ToolDefinition<TicketSearchInput, TicketSearchResult> = {
   name: 'ticket.search',
   description:
-    'Search helpdesk service tickets by text, status, priority, type, device, department, or assigned engineer. ' +
-    'Returns ticket details including device, reporter, dates, and resolution status.',
+    'Search helpdesk service tickets by text, status, priority, type, device, department, assigned engineer, or date range. ' +
+    'Supports sorting (newest/oldest), pagination (limit up to 50 + offset), and returns totalMatching/truncated plus full actor attribution (reportedBy, triagedBy, assignedEngineer, resolvedBy, closedBy).',
   category: 'read',
   inputSchema,
   requiresApproval: false,

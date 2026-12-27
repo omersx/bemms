@@ -64,6 +64,11 @@ export function MobileNav({ roles = [], engineerRoundEnabled = true }: MobileNav
 
   const tabs = isStaffOnly ? staffTabs : hasEngineer && !hasAdminManager ? engineerTabs : fullTabs;
 
+  // Hide bottom tab bar on full-page Copilot so composer sits cleanly at safe-area bottom
+  if (pathname === '/copilot' || pathname.startsWith('/copilot/')) {
+    return null;
+  }
+
   return (
     <div className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-card border-t border-border pb-[env(safe-area-inset-bottom)]">
       <nav className="flex items-center justify-around h-16">

@@ -23,6 +23,8 @@ import { agentSessions, agentMessages } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import type { SessionUser } from '@/lib/auth/types';
 import { searchHistoricalMaintenanceCases } from '../knowledge/service';
+import { ensureUnifiedIndex, searchDocuments } from '../knowledge/documents/service';
+import type { DocumentSearchMatch } from '../knowledge/documents/types';
 import { resolveUserKnowledgeScope, type ResolvedScope } from '../knowledge/scope';
 import { createAgentAuditEvent } from '../audit';
 import type {
@@ -35,7 +37,9 @@ import type { StepEmitter } from './steps';
 import type { HistoricalMaintenanceCase } from '../knowledge/types';
 import type { ModelMessage } from '../providers/types';
 import { getBestSkill } from '../skills/registry';
+import { hydrateRuntimeSkills } from '../skills/db-store';
 import type { SkillDefinition } from '../skills/types';
+import { SKILL_CREATOR_MODEL_TOOL, skillProposeCreateTool } from '../tools/skill/propose-create';
 import { decideDelegation } from '../agents/registry';
 import { executeAgent } from '../agents/executor';
 import type { AgentResult } from '../agents/types';
@@ -53,7 +57,11 @@ import {
   hydrateRuntimeAIConfig,
   getEffectiveMCPConfig,
 } from '../settings/runtime-config';
-import { runModelWithTools, emitTextInChunks } from './tool-loop';
+import { runModelWithTools, emitTextInChunks, type ExtraModelToolEntry } from './tool-loop';
+import {
+  prepareBuiltinReadTools,
+  buildBuiltinToolsSystemPromptSection,
+} from './builtin-tools';
 import { getLogger } from '@/lib/logger';
 
 const log = getLogger('ai:orchestrator');
@@ -66,7 +74,7 @@ Your role:
 - Always cite your sources — every claim must reference a specific BEMMS maintenance record.
 
 Rules:
-1. ONLY use information from the retrieved BEMMS records provided to you. Never fabricate data.
+1. ONLY use information from the retrieved BEMMS records and tool outputs provided to you. Never fabricate data.
 2. Clearly distinguish between:
    - KNOWN FACTS: data directly from BEMMS records
    - INFERENCE: your reasoning based on the evidence
@@ -165,7 +173,71 @@ export async function processCopilotRequest(
     log.warn('Failed to load memory context', { error: errorMessage });
   }
 
-  // ── Step 3b: Match skill ──────────────────────────────────────────────────
+  // ── Step 3a′: Pure greeting fast-path (when a model provider is connected) ───
+  if (isSimpleGreeting(request.message)) {
+    await hydrateRuntimeAIConfig();
+    const greetingRoute = resolveProviderForMessage({
+      message: request.message,
+      context: request.context,
+    });
+    if (greetingRoute?.provider) {
+      step({ type: 'thinking', message: 'Preparing reply...' });
+      const loopResult = await runModelWithTools({
+        provider: greetingRoute.provider,
+        modelId: greetingRoute.modelId,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'The user sent a brief greeting or conversational check-in. Respond warmly and concisely in the same language as the user as the BEMMS Engineering Copilot, briefly mentioning you can help with biomedical equipment, maintenance records, troubleshooting manuals, and procedures. Do not mention missing search results.',
+          },
+          { role: 'user', content: request.message },
+        ],
+        systemPrompt: SYSTEM_PROMPT,
+        temperature: 0.4,
+        maxTokens: 300,
+        actor,
+        sessionId,
+        emit,
+      });
+
+      const latencyMs = Date.now() - startTime;
+      await storeMessage(sessionId, 'assistant', loopResult.content, {
+        sourceRecordIds: [],
+        modelId: loopResult.modelId,
+      });
+
+      await createAgentAuditEvent({
+        organizationId: actor.organizationId,
+        userId: actor.id,
+        sessionId,
+        eventType: 'model_call',
+        modelId: loopResult.modelId,
+        sourceRecordIds: [],
+        latencyMs,
+        metadata: {
+          greetingFastPath: true,
+          routingSlot: greetingRoute.slot,
+        },
+      });
+
+      step({ type: 'done', latencyMs, modelId: loopResult.modelId });
+
+      return {
+        sessionId,
+        message: {
+          content: loopResult.content,
+          sources: [],
+          limitations: [],
+          modelId: loopResult.modelId,
+          latencyMs,
+        },
+      };
+    }
+  }
+
+  // ── Step 3b: Hydrate DB skills & match skill ────────────────────────────────
+  await hydrateRuntimeSkills();
   const activeSkill = getBestSkill(request.message, request.context?.type as any);
   if (activeSkill) {
     step({
@@ -177,6 +249,15 @@ export async function processCopilotRequest(
 
   // ── Step 3b′: Hydrate runtime AI config & initialize MCP servers ──────────
   await hydrateRuntimeAIConfig();
+
+  const builtinReadTools = prepareBuiltinReadTools();
+  const canUseSkillCreator = (actor.roles || []).includes('SYS_ADMIN');
+  const extraModelTools: ExtraModelToolEntry[] = [
+    ...builtinReadTools,
+    ...(canUseSkillCreator
+      ? [{ llmTool: SKILL_CREATOR_MODEL_TOOL, toolDef: skillProposeCreateTool }]
+      : []),
+  ];
 
   let mcpPrepared: PreparedMCPTools | undefined;
   const effectiveMcp = await getEffectiveMCPConfig();
@@ -267,7 +348,13 @@ export async function processCopilotRequest(
       try {
         step({ type: 'analyzing', message: 'Synthesizing results from specialized agents...' });
 
-        const effectiveSystemPrompt = buildEffectiveSystemPrompt(activeSkill, memoryContext, mcpPrepared);
+        const effectiveSystemPrompt = buildEffectiveSystemPrompt(
+          activeSkill,
+          memoryContext,
+          mcpPrepared,
+          canUseSkillCreator,
+          builtinReadTools,
+        );
 
         const synthMessages: ModelMessage[] = [
           { role: 'system', content: `## Subagent Results\n\n${aggregatedContent}` },
@@ -282,6 +369,7 @@ export async function processCopilotRequest(
           temperature: 0.3,
           maxTokens: 2000,
           mcpPrepared,
+          extraModelTools,
           actor,
           sessionId,
           emit,
@@ -377,6 +465,31 @@ export async function processCopilotRequest(
     },
   });
 
+  // Also query unified PDF & Markdown knowledge base (Stage-1 Hybrid PageIndex filter)
+  let docMatches: DocumentSearchMatch[] = [];
+  try {
+    await ensureUnifiedIndex();
+    const docSearch = searchDocuments({
+      text: request.message,
+      limit: 3,
+      organizationId: actor.organizationId ?? undefined,
+    });
+    docMatches = docSearch.results;
+    if (docMatches.length > 0) {
+      step({
+        type: 'tool_end',
+        tool: 'document.search',
+        summary: `Found ${docMatches.length} matching manual/SOP section${docMatches.length > 1 ? 's' : ''}`,
+        durationMs: 0,
+        output: { count: docMatches.length },
+      });
+    }
+  } catch (err: unknown) {
+    log.debug('Document search skipped in orchestrator', {
+      error: err instanceof Error ? err.message : 'Unknown error',
+    });
+  }
+
   // ── Step 5: Build sources and limitations ───────────────────────────────────
   const sources = buildSources(evidence.cases);
 
@@ -413,8 +526,22 @@ export async function processCopilotRequest(
 
     try {
       const hasMCPTools = Boolean(mcpPrepared && mcpPrepared.llmTools.length > 0);
-      const modelMessages = buildModelMessages(request.message, evidence.cases, request.context, hasMCPTools);
-      const effectiveSystemPrompt = buildEffectiveSystemPrompt(activeSkill, memoryContext, mcpPrepared);
+      const hasBuiltinTools = builtinReadTools.length > 0;
+      const modelMessages = buildModelMessages(
+        request.message,
+        evidence.cases,
+        request.context,
+        hasMCPTools,
+        docMatches,
+        hasBuiltinTools,
+      );
+      const effectiveSystemPrompt = buildEffectiveSystemPrompt(
+        activeSkill,
+        memoryContext,
+        mcpPrepared,
+        canUseSkillCreator,
+        builtinReadTools,
+      );
 
       const loopResult = await runModelWithTools({
         provider,
@@ -424,6 +551,7 @@ export async function processCopilotRequest(
         temperature: 0.3,
         maxTokens: 1500,
         mcpPrepared,
+        extraModelTools,
         actor,
         sessionId,
         emit,
@@ -445,6 +573,8 @@ export async function processCopilotRequest(
           casesProvided: evidence.cases.length,
           skillId: activeSkill?.id,
           routingSlot: routedProvider?.slot,
+          toolCallsExecuted: loopResult.toolCallsExecuted,
+          approvalsProposed: loopResult.approvalsProposed,
           mcpToolCallsExecuted: loopResult.toolCallsExecuted,
           mcpApprovalsProposed: loopResult.approvalsProposed,
         },
@@ -455,6 +585,7 @@ export async function processCopilotRequest(
       responseContent = formatStructuredEvidence(evidence.cases, request.message, {
         reason: 'model_error',
         canConfigureProvider: canActorConfigureCopilot(actor),
+        docMatches,
       });
       emitTextInChunks(step, responseContent);
     }
@@ -464,13 +595,14 @@ export async function processCopilotRequest(
     step({
       type: 'analyzing',
       message:
-        evidence.cases.length > 0
-          ? `No AI model connected — formatting ${evidence.cases.length} matching maintenance record${evidence.cases.length !== 1 ? 's' : ''}...`
+        evidence.cases.length > 0 || docMatches.length > 0
+          ? `No AI model connected — formatting ${evidence.cases.length} maintenance record${evidence.cases.length !== 1 ? 's' : ''} and ${docMatches.length} manual match${docMatches.length !== 1 ? 'es' : ''}...`
           : 'No AI model provider connected — preparing setup guidance...',
     });
     responseContent = formatStructuredEvidence(evidence.cases, request.message, {
       reason: 'no_provider',
       canConfigureProvider,
+      docMatches,
     });
     emitTextInChunks(step, responseContent);
   }
@@ -601,12 +733,14 @@ function buildModelMessages(
   cases: HistoricalMaintenanceCase[],
   context?: CopilotRequest['context'],
   hasMCPTools = false,
+  docMatches: DocumentSearchMatch[] = [],
+  hasBuiltinTools = false,
 ): ModelMessage[] {
   const messages: ModelMessage[] = [];
 
   // Build context message with retrieved evidence
-  if (cases.length > 0) {
-    let evidenceText = '## Retrieved BEMMS Records\n\n';
+  if (cases.length > 0 || docMatches.length > 0) {
+    let evidenceText = cases.length > 0 ? '## Retrieved BEMMS Records\n\n' : '';
 
     if (context?.type && context.id) {
       evidenceText += `Current page context: ${context.type} (${context.label || context.id})\n\n`;
@@ -648,12 +782,26 @@ function buildModelMessages(
       evidenceText += `- **Link:** [${c.source.maintenanceRecordNumber}](${c.source.sourceUrl})\n\n`;
     }
 
+    if (docMatches.length > 0) {
+      evidenceText += '## Retrieved Knowledge Base Manuals & SOPs (PageIndex)\n\n';
+      for (const m of docMatches) {
+        const pageTag = m.pageStart
+          ? m.pageEnd && m.pageEnd !== m.pageStart
+            ? `pp. ${m.pageStart}–${m.pageEnd}`
+            : `p. ${m.pageStart}`
+          : '';
+        evidenceText += `### ${m.documentTitle} — ${m.headingPath}${pageTag ? ` (${pageTag})` : ''}\n`;
+        if (m.summary) evidenceText += `- **Summary:** ${m.summary}\n`;
+        evidenceText += `${m.content}\n\n`;
+      }
+    }
+
     messages.push({ role: 'system', content: evidenceText });
   } else {
     messages.push({
       role: 'system',
-      content: hasMCPTools
-        ? 'No internal BEMMS historical maintenance cases matched this search. Note that internal records had no match, and use your external MCP tools if web search, web scraping, or configured filesystem documentation can help answer the engineer\'s question. Cite external sources clearly.'
+      content: hasBuiltinTools || hasMCPTools
+        ? `No pre-fetched historical maintenance cases matched this search. Use your live read-only BEMMS database and knowledge-base tools${hasBuiltinTools ? ' (e.g. device_search, ticket_search, department_list, maintenance_search, maintenance_overdue, device_history, document_list, document_search, document_get)' : ''} to query current hospital records before saying data is unavailable.${hasMCPTools ? ' Use external MCP tools if web search, scraping, or external documentation is needed.' : ''}`
         : 'No historical maintenance cases matched the search. Tell the user no relevant records were found and suggest refining their query.',
     });
   }
@@ -661,6 +809,23 @@ function buildModelMessages(
   messages.push({ role: 'user', content: userMessage });
 
   return messages;
+}
+
+const GREETING_PATTERNS = [
+  /^(?:hi|hello|hey|heyy+|yo|sup|hiya|good\s+(?:morning|afternoon|evening|day)|greetings|welcome)(?:\s+(?:there|copilot|assistant|team|bot|ai))?[!.,?؟\s]*$/i,
+  /^(?:how\s+are\s+you|what(?:'s|s)\s+up|who\s+are\s+you|what\s+can\s+you\s+do)[!.,?؟\s]*$/i,
+  /^(?:thanks|thank\s+you|thx|ok|okay|cool|nice|great|awesome|got\s+it|bye|goodbye)[!.,?؟\s]*$/i,
+  /^(?:مرحبا|أهلا|اهلا|سلام|السلام\s+عليكم|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|تمام|حسناً|حسنا|كيف\s+حالك|من\s+أنت|ماذا\s+تستطيع\s+أن\s+تفعل)[!.,?؟\s]*$/,
+];
+
+/**
+ * Returns true when a message is strictly a short greeting, thanks, or small-talk
+ * check-in that should bypass database and manual keyword searches.
+ */
+export function isSimpleGreeting(message: string): boolean {
+  const trimmed = message.trim();
+  if (!trimmed || trimmed.length > 60) return false;
+  return GREETING_PATTERNS.some((re) => re.test(trimmed));
 }
 
 function canActorConfigureCopilot(actor: SessionUser): boolean {
@@ -676,11 +841,12 @@ function buildNoProviderNotice(canConfigureProvider: boolean): string {
 export interface StructuredEvidenceOptions {
   reason?: 'no_provider' | 'model_error';
   canConfigureProvider?: boolean;
+  docMatches?: DocumentSearchMatch[];
 }
 
 /**
  * Format evidence as structured text when no model is available or a model call fails.
- * Provides clear setup guidance when no provider is configured, plus any matching records.
+ * Provides clear setup guidance when no provider is configured, plus any matching records/manuals.
  */
 export function formatStructuredEvidence(
   cases: HistoricalMaintenanceCase[],
@@ -689,8 +855,9 @@ export function formatStructuredEvidence(
 ): string {
   const reason = options?.reason ?? 'no_provider';
   const canConfigureProvider = options?.canConfigureProvider ?? false;
+  const docMatches = options?.docMatches ?? [];
 
-  if (cases.length === 0) {
+  if (cases.length === 0 && docMatches.length === 0) {
     if (reason === 'model_error') {
       return `The AI model is temporarily unavailable, and no historical maintenance cases matched your query: "${query}"\n\nTry broadening your search or checking different terms.`;
     }
@@ -699,8 +866,13 @@ export function formatStructuredEvidence(
 
   let output =
     reason === 'no_provider'
-      ? `No AI model provider is connected — showing **${cases.length} matching historical maintenance case${cases.length > 1 ? 's' : ''}** directly.\n${buildNoProviderNotice(canConfigureProvider)}\n\n`
+      ? `No AI model provider is connected — showing matching evidence directly.\n${buildNoProviderNotice(canConfigureProvider)}\n\n`
       : `Found **${cases.length} historical maintenance case${cases.length > 1 ? 's' : ''}** matching your query.\n\n`;
+
+  if (docMatches.length > 0 && cases.length === 0) {
+    output += formatDocMatchesText(docMatches);
+    return output;
+  }
 
   for (let i = 0; i < cases.length; i++) {
     const c = cases[i];
@@ -734,7 +906,26 @@ export function formatStructuredEvidence(
     output += `📎 [View record](${c.source.sourceUrl})\n\n`;
   }
 
+  if (docMatches.length > 0) {
+    output += formatDocMatchesText(docMatches);
+  }
+
   return output;
+}
+
+function formatDocMatchesText(docMatches: DocumentSearchMatch[]): string {
+  let text = `### Matching Knowledge Base Manuals (${docMatches.length})\n\n`;
+  for (const m of docMatches) {
+    const pageTag = m.pageStart
+      ? m.pageEnd && m.pageEnd !== m.pageStart
+        ? `pp. ${m.pageStart}–${m.pageEnd}`
+        : `p. ${m.pageStart}`
+      : '';
+    text += `- **${m.documentTitle}** — ${m.headingPath}${pageTag ? ` (${pageTag})` : ''}\n`;
+    if (m.summary) text += `  ${m.summary}\n`;
+  }
+  text += '\n';
+  return text;
 }
 
 /**
@@ -811,8 +1002,19 @@ function buildEffectiveSystemPrompt(
   activeSkill: SkillDefinition | undefined,
   memoryContext: string,
   mcpPrepared?: PreparedMCPTools,
+  canUseSkillCreator = false,
+  builtinReadTools: ExtraModelToolEntry[] = [],
 ): string {
   let prompt = SYSTEM_PROMPT;
+
+  const builtinSection = buildBuiltinToolsSystemPromptSection(builtinReadTools);
+  if (builtinSection) {
+    prompt += `\n\n${builtinSection}`;
+  }
+
+  if (canUseSkillCreator) {
+    prompt += `\n\n## Skill Creator Capability (SYS_ADMIN Only)\nIf the System Administrator asks to create, design, or install a new Agent Skill, call \`skill__propose_create\` with structured Markdown instructions, trigger keywords, relevant BEMMS contexts, and existing read-only tools. It will present a confirmation card before saving.`;
+  }
 
   if (activeSkill) {
     prompt += `\n\n${activeSkill.systemPromptAddition}`;

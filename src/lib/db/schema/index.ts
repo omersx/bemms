@@ -24,3 +24,5 @@ export * from './notifications';
 export * from './engineer-profiles';
 export * from './ai-sessions';
 export * from './ai-settings';
+export * from './ai-knowledge';
+export * from './ai-skills';

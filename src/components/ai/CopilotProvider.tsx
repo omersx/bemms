@@ -75,12 +75,16 @@ interface CopilotContextValue {
 
   /** Send a message to the copilot (streams response) */
   sendMessage: (text: string) => Promise<void>;
+  /** Stop the currently streaming response */
+  stopStreaming: () => void;
   /** Start a new session */
   newSession: () => void;
   /** Load a previous session */
   loadSession: (sessionId: string) => Promise<void>;
   /** Archive the current session */
   archiveSession: () => Promise<void>;
+  /** Archive any session by ID */
+  archiveSessionById: (id: string) => Promise<void>;
 
   /** List of previous sessions */
   sessions: CopilotSession[];
@@ -168,6 +172,24 @@ export function CopilotProvider({
   const openPanel = useCallback(() => setIsOpen(true), []);
   const closePanel = useCallback(() => setIsOpen(false), []);
 
+  const refreshSessions = useCallback(async () => {
+    try {
+      const result = await getCopilotSessions();
+      if (result.success && result.data) {
+        setSessions(result.data as CopilotSession[]);
+      }
+    } catch {
+      // Silently fail
+    }
+  }, []);
+
+  const stopStreaming = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsLoading(false);
+    setActiveSteps([]);
+  }, []);
+
   // ── Streaming message handler ─────────────────────────────────────────────
 
   const sendMessageHandler = useCallback(
@@ -198,6 +220,7 @@ export function CopilotProvider({
       let streamedLimitations: string[] = [];
       let streamedModelId: string | undefined;
       let streamedLatencyMs: number | undefined;
+      let resolvedSessionId: string | undefined = sessionId;
       const collectedSteps: AgentStep[] = [];
 
       try {
@@ -249,6 +272,7 @@ export function CopilotProvider({
               // Process step-specific state
               switch (step.type) {
                 case 'session_resolved':
+                  resolvedSessionId = step.sessionId;
                   setSessionId(step.sessionId);
                   break;
 
@@ -351,9 +375,12 @@ export function CopilotProvider({
         if (abortControllerRef.current === abortController) {
           abortControllerRef.current = null;
         }
+        if (resolvedSessionId && !sessionId) {
+          refreshSessions();
+        }
       }
     },
-    [isLoading, sessionId, pageContext, generateId]
+    [isLoading, sessionId, pageContext, generateId, refreshSessions]
   );
 
   const newSession = useCallback(() => {
@@ -389,30 +416,25 @@ export function CopilotProvider({
     []
   );
 
+  const archiveSessionById = useCallback(
+    async (id: string) => {
+      try {
+        await archiveCopilotSession(id);
+        if (id === sessionId) {
+          newSession();
+        }
+        await refreshSessions();
+      } catch {
+        // Silently fail
+      }
+    },
+    [sessionId, newSession, refreshSessions]
+  );
+
   const archiveSessionHandler = useCallback(async () => {
     if (!sessionId) return;
-    try {
-      await archiveCopilotSession(sessionId);
-      newSession();
-      const result = await getCopilotSessions();
-      if (result.success && result.data) {
-        setSessions(result.data as CopilotSession[]);
-      }
-    } catch {
-      // Silently fail
-    }
-  }, [sessionId, newSession]);
-
-  const refreshSessions = useCallback(async () => {
-    try {
-      const result = await getCopilotSessions();
-      if (result.success && result.data) {
-        setSessions(result.data as CopilotSession[]);
-      }
-    } catch {
-      // Silently fail
-    }
-  }, []);
+    await archiveSessionById(sessionId);
+  }, [sessionId, archiveSessionById]);
 
   const value: CopilotContextValue = {
     isOpen,
@@ -426,9 +448,11 @@ export function CopilotProvider({
     isLoading,
     activeSteps,
     sendMessage: sendMessageHandler,
+    stopStreaming,
     newSession,
     loadSession,
     archiveSession: archiveSessionHandler,
+    archiveSessionById,
     sessions,
     refreshSessions,
     modelConfigured,

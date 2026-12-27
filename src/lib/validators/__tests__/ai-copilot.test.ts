@@ -9,6 +9,7 @@ import {
   mcpServerUpsertSchema,
   kbDocumentUpsertSchema,
   kbDocumentIdSchema,
+  kbPdfUploadMetaSchema,
 } from '../ai-copilot';
 
 describe('Copilot Settings Validators', () => {
@@ -153,10 +154,22 @@ describe('Copilot Settings Validators', () => {
       expect(invalidFilename.success).toBe(false);
 
       expect(kbDocumentIdSchema.safeParse('sops/electrical-safety-testing.md').success).toBe(true);
+      expect(kbDocumentIdSchema.safeParse('db:manufacturer-manuals/philips-mx500').success).toBe(true);
       expect(kbDocumentIdSchema.safeParse('../.env').success).toBe(false);
       expect(kbDocumentIdSchema.safeParse('../../etc/passwd.md').success).toBe(false);
       expect(kbDocumentIdSchema.safeParse('/absolute/path.md').success).toBe(false);
       expect(kbDocumentIdSchema.safeParse('sops/file.txt').success).toBe(false);
+
+      const validPdfMeta = kbPdfUploadMetaSchema.safeParse({
+        title: 'Philips MX500 Service Manual',
+        category: 'manufacturer-manual',
+        filename: 'philips-mx500-service',
+        equipmentTypes: ['Patient Monitor'],
+        keywords: ['E-204', 'SpO2'],
+        manufacturer: 'Philips',
+        modelNumber: 'MX500',
+      });
+      expect(validPdfMeta.success).toBe(true);
     });
   });
 });

@@ -12,6 +12,8 @@
  * Uses the official @modelcontextprotocol/sdk TypeScript client.
  */
 
+import { existsSync, readdirSync, readFileSync } from 'fs';
+import path from 'path';
 import type {
   MCPServerConfig,
   MCPConnectionStatus,
@@ -120,9 +122,13 @@ async function performConnect(serverId: string, conn: MCPConnection): Promise<MC
   conn.status = 'connecting';
   let transport: MCPTransportInstance | null = null;
   let client: MCPClient | null = null;
+  let stderrTail = '';
 
   try {
-    transport = await createTransport(conn.config);
+    const created = await createTransport(conn.config, (chunk) => {
+      stderrTail = `${stderrTail}${chunk}`.slice(-600);
+    });
+    transport = created;
     if (!transport) {
       throw new Error(`Failed to create ${conn.config.transport} transport for "${serverId}"`);
     }
@@ -180,7 +186,11 @@ async function performConnect(serverId: string, conn: MCPConnection): Promise<MC
     // Prevent zombie processes or dangling connections on timeout/error
     await closeQuietly(client, transport);
 
-    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+    const baseMessage = err instanceof Error ? err.message : 'Unknown error';
+    const cleanedStderr = stderrTail.trim();
+    const errorMessage = cleanedStderr
+      ? `${baseMessage} — ${cleanedStderr.split(/\r?\n/).slice(-2).join(' ').slice(0, 240)}`
+      : baseMessage;
     conn.client = null;
     conn.transport = null;
     conn.status = 'error';
@@ -393,9 +403,12 @@ export async function probeMCPServerConnection(config: MCPServerConfig): Promise
   const start = Date.now();
   let transport: MCPTransportInstance | null = null;
   let client: MCPClient | null = null;
+  let stderrTail = '';
 
   try {
-    transport = await createTransport(config);
+    transport = await createTransport(config, (chunk) => {
+      stderrTail = `${stderrTail}${chunk}`.slice(-600);
+    });
     if (!transport) {
       return {
         success: false,
@@ -430,7 +443,11 @@ export async function probeMCPServerConnection(config: MCPServerConfig): Promise
       latencyMs: Date.now() - start,
     };
   } catch (err: unknown) {
-    const errorMessage = err instanceof Error ? err.message : 'Unknown connection error';
+    const baseMessage = err instanceof Error ? err.message : 'Unknown connection error';
+    const cleanedStderr = stderrTail.trim();
+    const errorMessage = cleanedStderr
+      ? `${baseMessage} — ${cleanedStderr.split(/\r?\n/).slice(-2).join(' ').slice(0, 240)}`
+      : baseMessage;
     log.warn('MCP probe failed', { serverId: config.id, error: errorMessage });
     return {
       success: false,
@@ -460,16 +477,123 @@ export function resetMCPClientManager(): void {
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
 /**
+ * Resolve `npx -y <package>` directly to `node <cached-bin.js>` when already installed
+ * in local `node_modules` or the npm `_npx` cache. Eliminates Windows `npx.cmd` / npm
+ * registry stalls (reducing Firecrawl startup from >45s timeout to ~2s).
+ */
+export function resolveFastStdioCommand(
+  command: string,
+  args: string[] = [],
+): { command: string; args: string[]; resolvedFromCache: boolean } {
+  const baseCmd = path.basename(command).toLowerCase();
+  if (baseCmd !== 'npx' && baseCmd !== 'npx.cmd') {
+    return { command, args, resolvedFromCache: false };
+  }
+
+  let pkgIdx = 0;
+  while (pkgIdx < args.length && (args[pkgIdx] === '-y' || args[pkgIdx] === '--yes' || args[pkgIdx] === '--prefer-offline')) {
+    pkgIdx++;
+  }
+
+  const rawPkg = args[pkgIdx];
+  if (!rawPkg || rawPkg.startsWith('-')) {
+    return { command, args, resolvedFromCache: false };
+  }
+
+  const restArgs = args.slice(pkgIdx + 1);
+  // Strip optional @version suffix while preserving scoped names (@scope/pkg)
+  const pkgName = rawPkg.startsWith('@')
+    ? rawPkg.replace(/^(@[^/]+\/[^@]+)@.*$/, '$1')
+    : rawPkg.replace(/^([^@]+)@.*$/, '$1');
+
+  const shortName = pkgName.includes('/') ? pkgName.split('/').pop()! : pkgName;
+
+  const candidateRoots: string[] = [path.join(process.cwd(), 'node_modules')];
+  const npxCacheDirs = new Set<string>();
+  if (process.env.npm_config_cache) npxCacheDirs.add(path.join(process.env.npm_config_cache, '_npx'));
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    npxCacheDirs.add(path.join(process.env.LOCALAPPDATA, 'npm-cache', '_npx'));
+  }
+  if (process.env.USERPROFILE) {
+    npxCacheDirs.add(path.join(process.env.USERPROFILE, 'AppData', 'Local', 'npm-cache', '_npx'));
+  }
+  if (process.env.HOME) {
+    npxCacheDirs.add(path.join(process.env.HOME, '.npm', '_npx'));
+  }
+
+  for (const cacheDir of npxCacheDirs) {
+    if (!existsSync(cacheDir)) continue;
+    try {
+      for (const entry of readdirSync(cacheDir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          candidateRoots.push(path.join(cacheDir, entry.name, 'node_modules'));
+        }
+      }
+    } catch {
+      // Ignore unreadable cache dirs
+    }
+  }
+
+  for (const root of candidateRoots) {
+    const pkgDir = path.resolve(root, ...pkgName.split('/'));
+    const pkgJsonPath = path.join(pkgDir, 'package.json');
+    if (!existsSync(pkgJsonPath)) continue;
+
+    try {
+      const pkg = JSON.parse(readFileSync(pkgJsonPath, 'utf8')) as {
+        bin?: string | Record<string, string>;
+      };
+      const binRel =
+        typeof pkg.bin === 'string'
+          ? pkg.bin
+          : pkg.bin && typeof pkg.bin === 'object'
+            ? pkg.bin[shortName] || Object.values(pkg.bin)[0]
+            : undefined;
+
+      if (!binRel || typeof binRel !== 'string') continue;
+
+      const resolvedBin = path.resolve(pkgDir, binRel);
+      if (resolvedBin.startsWith(pkgDir + path.sep) && existsSync(resolvedBin)) {
+        return {
+          command: process.execPath,
+          args: [resolvedBin, ...restArgs],
+          resolvedFromCache: true,
+        };
+      }
+    } catch {
+      // Ignore malformed package.json and continue searching
+    }
+  }
+
+  return {
+    command,
+    args: args.includes('--prefer-offline') ? args : ['--prefer-offline', ...args],
+    resolvedFromCache: false,
+  };
+}
+
+/**
  * Create the appropriate transport for the server configuration.
  */
-async function createTransport(config: MCPServerConfig): Promise<MCPTransportInstance | null> {
+async function createTransport(
+  config: MCPServerConfig,
+  onStderr?: (chunk: string) => void,
+): Promise<MCPTransportInstance | null> {
   if (config.transport === 'stdio' && config.command) {
     const { StdioClientTransport, getDefaultEnvironment } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+    const resolved = resolveFastStdioCommand(config.command, config.args || []);
+    if (resolved.resolvedFromCache) {
+      log.debug('Resolved npx MCP server directly from cache', {
+        serverId: config.id,
+        bin: resolved.args[0],
+      });
+    }
 
-    return new StdioClientTransport({
-      command: config.command,
-      args: config.args,
+    const transport = new StdioClientTransport({
+      command: resolved.command,
+      args: resolved.args,
       cwd: config.cwd,
+      stderr: 'pipe',
       env: {
         // Inherit only safe OS baseline variables (no BEMMS secrets)
         ...getDefaultEnvironment(),
@@ -477,6 +601,14 @@ async function createTransport(config: MCPServerConfig): Promise<MCPTransportIns
         ...(config.env || {}),
       },
     });
+
+    if (onStderr && transport.stderr) {
+      transport.stderr.on('data', (chunk: Buffer | string) => {
+        onStderr(typeof chunk === 'string' ? chunk : chunk.toString('utf8'));
+      });
+    }
+
+    return transport;
   }
 
   if (config.transport === 'sse' && config.url) {
@@ -501,7 +633,7 @@ async function createTransport(config: MCPServerConfig): Promise<MCPTransportIns
 async function closeQuietly(client: MCPClient | null, transport: MCPTransportInstance | null): Promise<void> {
   if (client) {
     try {
-      await client.close();
+      await withTimeout(client.close(), 3000, 'MCP close timeout');
       return;
     } catch {
       // Fall through to transport close
@@ -509,7 +641,7 @@ async function closeQuietly(client: MCPClient | null, transport: MCPTransportIns
   }
   if (transport) {
     try {
-      await transport.close();
+      await withTimeout(transport.close(), 3000, 'MCP transport close timeout');
     } catch {
       // Ignore close errors
     }

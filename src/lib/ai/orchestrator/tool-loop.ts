@@ -15,7 +15,7 @@
 
 import type { SessionUser } from '@/lib/auth/types';
 import type { ModelMessage, ModelProvider, ModelToolCall, ModelToolDefinition } from '../providers/types';
-import type { ToolResult } from '../tools/types';
+import type { ToolDefinition, ToolResult } from '../tools/types';
 import type { PreparedMCPTools } from '../mcp';
 import { createApproval } from '../approvals/service';
 import { getApprovalPolicy } from '../approvals/policies';
@@ -28,6 +28,11 @@ const DEFAULT_MAX_TOOL_ROUNDS = 4;
 const MAX_TOOL_OUTPUT_CHARS = 16_000;
 const MAX_PREVIEW_CHARS = 300;
 
+export interface ExtraModelToolEntry {
+  llmTool: ModelToolDefinition;
+  toolDef: ToolDefinition;
+}
+
 export interface RunModelWithToolsParams {
   provider: ModelProvider;
   modelId?: string;
@@ -36,6 +41,7 @@ export interface RunModelWithToolsParams {
   temperature?: number;
   maxTokens?: number;
   mcpPrepared?: PreparedMCPTools;
+  extraModelTools?: ExtraModelToolEntry[];
   actor: SessionUser;
   sessionId: string;
   emit?: StepEmitter;
@@ -77,14 +83,24 @@ export async function runModelWithTools(
     temperature = 0.3,
     maxTokens = 1500,
     mcpPrepared,
+    extraModelTools,
     actor,
     sessionId,
     emit,
     maxRounds = DEFAULT_MAX_TOOL_ROUNDS,
   } = params;
 
+  const combinedLlmTools: ModelToolDefinition[] = [
+    ...(mcpPrepared?.llmTools ?? []),
+    ...(extraModelTools?.map((e) => e.llmTool) ?? []),
+  ];
+  const combinedToolMap = new Map<string, ToolDefinition>(mcpPrepared?.toolMap ?? []);
+  for (const entry of extraModelTools ?? []) {
+    combinedToolMap.set(entry.llmTool.name, entry.toolDef);
+  }
+
   const llmTools: ModelToolDefinition[] | undefined =
-    mcpPrepared && mcpPrepared.llmTools.length > 0 ? mcpPrepared.llmTools : undefined;
+    combinedLlmTools.length > 0 ? combinedLlmTools : undefined;
 
   const conversation: ModelMessage[] = [...messages];
   let fullContent = '';
@@ -170,7 +186,7 @@ export async function runModelWithTools(
       }
     }
 
-    if (roundToolCalls.length === 0 || !mcpPrepared || !allowToolsThisRound) {
+    if (roundToolCalls.length === 0 || combinedToolMap.size === 0 || !allowToolsThisRound) {
       break;
     }
 
@@ -185,7 +201,7 @@ export async function runModelWithTools(
 
     // Execute each requested tool call (or queue approval for confirmation-required tools)
     for (const tc of roundToolCalls) {
-      const outcome = await handleSingleToolCall(tc, mcpPrepared, actor, sessionId, emit);
+      const outcome = await handleSingleToolCall(tc, combinedToolMap, actor, sessionId, emit);
       toolCallsExecuted += outcome.executed ? 1 : 0;
       approvalsProposed += outcome.approvalCreated ? 1 : 0;
 
@@ -223,12 +239,12 @@ interface ToolCallOutcome {
 
 async function handleSingleToolCall(
   tc: ModelToolCall,
-  mcpPrepared: PreparedMCPTools,
+  toolMap: Map<string, ToolDefinition>,
   actor: SessionUser,
   sessionId: string,
   emit?: StepEmitter,
 ): Promise<ToolCallOutcome> {
-  const toolDef = mcpPrepared.toolMap.get(tc.toolName);
+  const toolDef = toolMap.get(tc.toolName);
 
   if (!toolDef) {
     log.warn('Model invoked unknown or unavailable tool', { llmToolName: tc.toolName });
@@ -246,7 +262,7 @@ async function handleSingleToolCall(
     const parsed = toolDef.inputSchema.safeParse(tc.arguments);
     if (!parsed.success) {
       const validationError = parsed.error.issues
-        .map((i) => `${i.path.join('.') || 'input'}: ${i.message}`)
+        .map((i: { path: Array<string | number>; message: string }) => `${i.path.join('.') || 'input'}: ${i.message}`)
         .join('; ');
       return {
         executed: false,
@@ -263,6 +279,16 @@ async function handleSingleToolCall(
         approvalCreated: false,
         toolOutputForModel: JSON.stringify({
           error: 'User organization required to propose approval-gated tool calls.',
+        }),
+      };
+    }
+
+    if (toolDef.name === 'skill.propose_create' && !(actor.roles || []).includes('SYS_ADMIN')) {
+      return {
+        executed: false,
+        approvalCreated: false,
+        toolOutputForModel: JSON.stringify({
+          error: 'Only System Administrators (SYS_ADMIN) can propose creating Copilot skills.',
         }),
       };
     }
@@ -305,7 +331,9 @@ async function handleSingleToolCall(
           approvalId: approval.id,
           toolName: toolDef.name,
           message:
-            'Human confirmation is required before executing this external MCP tool. An approval card has been shown to the user; ask them to review and confirm or reject it.',
+            toolDef.name.startsWith('mcp.')
+              ? 'Human confirmation is required before executing this external MCP tool. An approval card has been shown to the user; ask them to review and confirm or reject it.'
+              : 'Human confirmation is required before activating this proposed action. An approval card has been shown to the user; ask them to review and confirm or reject it.',
         }),
       };
     } catch (err: unknown) {
@@ -319,25 +347,44 @@ async function handleSingleToolCall(
     }
   }
 
-  // Auto-executable read MCP tool
+  // Auto-executable read tool (built-in DB/docs tool or read-only MCP tool)
+  const parsedRead = toolDef.inputSchema.safeParse(tc.arguments ?? {});
+  if (!parsedRead.success) {
+    const validationError = parsedRead.error.issues
+      .map((i: { path: Array<string | number>; message: string }) => `${i.path.join('.') || 'input'}: ${i.message}`)
+      .join('; ');
+    return {
+      executed: false,
+      approvalCreated: false,
+      toolOutputForModel: JSON.stringify({
+        error: `Invalid parameters for ${toolDef.name}: ${validationError}`,
+      }),
+    };
+  }
+
+  const validatedInput = parsedRead.data;
+
   emit?.({
     type: 'tool_start',
     tool: toolDef.name,
     description: toolDef.description,
-    input: tc.arguments,
+    input:
+      validatedInput && typeof validatedInput === 'object'
+        ? (validatedInput as Record<string, unknown>)
+        : tc.arguments,
   });
 
   const startTime = Date.now();
   try {
-    const result = await toolDef.execute(tc.arguments, actor);
+    const result = await toolDef.execute(validatedInput, actor);
     const durationMs = Date.now() - startTime;
 
     emit?.({
       type: 'tool_end',
       tool: toolDef.name,
       summary: result.success
-        ? summarizeToolOutput(result.data)
-        : (result.error || 'External tool call failed'),
+        ? summarizeToolOutput(toolDef.name, result.data)
+        : (result.error || 'Tool call failed'),
       durationMs,
       output: {
         success: result.success,
@@ -353,7 +400,7 @@ async function handleSingleToolCall(
   } catch (err: unknown) {
     const durationMs = Date.now() - startTime;
     const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-    log.error('MCP tool execution threw inside orchestrator loop', {
+    log.error('Tool execution threw inside orchestrator loop', {
       toolName: toolDef.name,
       error: errorMessage,
     });
@@ -382,6 +429,10 @@ function getParagraphSeparator(existing: string, incoming: string): string {
 }
 
 function buildApprovalSummary(toolName: string, payload: Record<string, unknown>): string {
+  if (toolName === 'skill.propose_create' && typeof payload.name === 'string') {
+    const idTag = typeof payload.skillId === 'string' ? ` (${payload.skillId})` : '';
+    return `Create Agent Skill "${payload.name}"${idTag}`;
+  }
   const entries = Object.entries(payload)
     .filter(([, v]) => v !== undefined && v !== null)
     .slice(0, 3)
@@ -399,10 +450,74 @@ function extractText(data: unknown): string {
   return JSON.stringify(data ?? '');
 }
 
-function summarizeToolOutput(data: unknown): string {
+function summarizeToolOutput(toolName: string, data: unknown): string {
+  if (toolName.startsWith('mcp.')) {
+    const text = extractText(data);
+    if (!text) return 'Completed (no text output)';
+    return `Retrieved ${text.length.toLocaleString()} characters from external MCP server`;
+  }
+
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    if (toolName === 'ticket.stats' && typeof obj.totalTickets === 'number') {
+      const groupCount = Array.isArray(obj.buckets) ? obj.buckets.length : 0;
+      const totalGroups = typeof obj.totalGroups === 'number' ? obj.totalGroups : groupCount;
+      const noun = String(obj.groupBy || 'group').replace('_', ' ');
+      return `Aggregated ${obj.totalTickets} ticket${obj.totalTickets !== 1 ? 's' : ''} across ${totalGroups} ${noun}${totalGroups !== 1 ? 's' : ''}`;
+    }
+    if (toolName === 'ticket.search' && typeof obj.totalMatching === 'number' && typeof obj.totalFound === 'number') {
+      return obj.truncated
+        ? `Found ${obj.totalFound} of ${obj.totalMatching} tickets`
+        : `Found ${obj.totalMatching} ticket${obj.totalMatching !== 1 ? 's' : ''}`;
+    }
+    if (toolName === 'engineer.activity' && typeof obj.totalReturned === 'number') {
+      const engName =
+        obj.engineer && typeof obj.engineer === 'object' && 'fullName' in obj.engineer
+          ? String((obj.engineer as { fullName: unknown }).fullName)
+          : 'engineer';
+      return `Loaded ${obj.totalReturned} activit${obj.totalReturned !== 1 ? 'ies' : 'y'} for ${engName}`;
+    }
+    if (toolName === 'engineer.list' && typeof obj.totalFound === 'number') {
+      return `Found ${obj.totalFound} engineer${obj.totalFound !== 1 ? 's' : ''}`;
+    }
+    if (toolName === 'maintenance.records' && typeof obj.totalFound === 'number') {
+      return `Found ${obj.totalFound} maintenance record${obj.totalFound !== 1 ? 's' : ''}`;
+    }
+    if (typeof obj.totalOverdue === 'number') {
+      return `Found ${obj.totalOverdue} overdue task${obj.totalOverdue !== 1 ? 's' : ''}`;
+    }
+    if (typeof obj.totalFound === 'number') {
+      const noun =
+        toolName === 'device.search'
+          ? 'device'
+          : toolName === 'ticket.search'
+            ? 'ticket'
+            : toolName === 'department.list'
+              ? 'department'
+              : toolName === 'maintenance.search'
+                ? 'task'
+                : 'result';
+      return `Found ${obj.totalFound} ${noun}${obj.totalFound !== 1 ? 's' : ''}`;
+    }
+    if (typeof obj.totalDocuments === 'number') {
+      return `Found ${obj.totalDocuments} document${obj.totalDocuments !== 1 ? 's' : ''}`;
+    }
+    if (Array.isArray(obj.cases)) {
+      return `Found ${obj.cases.length} historical case${obj.cases.length !== 1 ? 's' : ''}`;
+    }
+    if (Array.isArray(obj.results)) {
+      return `Found ${obj.results.length} matching section${obj.results.length !== 1 ? 's' : ''}`;
+    }
+    if (Array.isArray(obj.statusHistory) || Array.isArray(obj.locationHistory)) {
+      const s = Array.isArray(obj.statusHistory) ? obj.statusHistory.length : 0;
+      const l = Array.isArray(obj.locationHistory) ? obj.locationHistory.length : 0;
+      return `Loaded ${s} status & ${l} location event${s + l !== 1 ? 's' : ''}`;
+    }
+  }
+
   const text = extractText(data);
-  if (!text) return 'Completed (no text output)';
-  return `Retrieved ${text.length.toLocaleString()} characters from external MCP server`;
+  if (!text) return 'Completed (no output)';
+  return `Retrieved ${text.length.toLocaleString()} characters`;
 }
 
 function previewToolOutput(data: unknown): string {

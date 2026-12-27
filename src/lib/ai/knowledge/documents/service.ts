@@ -1,20 +1,21 @@
 /**
- * BEMMS AI — Document Knowledge Service
+ * BEMMS AI — Unified Document Knowledge Service
  *
- * Indexes and searches markdown documents from the knowledge-base/ directory.
- * Documents are loaded on first access, cached in memory, and refreshed
- * when the index is explicitly invalidated.
+ * Indexes and searches both:
+ *   1. Git-tracked Markdown documents in `knowledge-base/*.md`
+ *   2. PostgreSQL-persisted PDF manuals & documents (`ai_knowledge_documents` + `ai_knowledge_nodes`)
  *
- * Architecture:
- *   knowledge-base/*.md → Parser → In-Memory Index → Search/Retrieve
- *
- * No database required — everything is file-based and Git-tracked.
+ * Architecture (Hybrid Vectorless PageIndex):
+ *   Markdown / PDF → Tree Builder → Unified In-Memory Index →
+ *     Stage 1: Deterministic keyword + error-code + equipment filter
+ *     Stage 2: Tree-outline reasoning via `document.get` (nodes + summaries + pages)
  */
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'fs';
 import { join, relative, extname } from 'path';
 import { getLogger } from '@/lib/logger';
 import { parseDocument } from './parser';
+import { loadKnowledgeDocumentsFromDb } from './db-store';
 import type {
   IndexedDocument,
   DocumentSearchParams,
@@ -22,45 +23,49 @@ import type {
   DocumentSearchMatch,
   DocumentListItem,
   DocumentSection,
+  DocumentTreeOutlineItem,
 } from './types';
 
 const log = getLogger('ai:documents');
 
 // ── Configuration ─────────────────────────────────────────────────────────────
 
-/**
- * Root directory for knowledge base documents.
- * Resolved relative to the project root (process.cwd()).
- */
 function getKnowledgeBasePath(): string {
   return join(process.cwd(), 'knowledge-base');
 }
 
-/** Maximum section content length returned in search results (chars) */
-const MAX_SECTION_CONTENT = 2000;
-
-/** Default maximum search results */
+const MAX_SECTION_CONTENT = 2400;
 const DEFAULT_SEARCH_LIMIT = 10;
+const DB_SYNC_TTL_MS = 15_000;
 
 // ── In-Memory Document Index ──────────────────────────────────────────────────
 
 let documentIndex: Map<string, IndexedDocument> = new Map();
 let isIndexed = false;
+let lastDbSyncAt = 0;
 
 /**
- * Build the document index by scanning all .md files in knowledge-base/.
- * Called lazily on first access.
+ * Build the synchronous disk index by scanning all `.md` files in `knowledge-base/`.
+ * Preserves existing DB-backed documents currently in memory if any.
  */
 export function buildIndex(): void {
   const basePath = getKnowledgeBasePath();
+  const newIndex = new Map<string, IndexedDocument>();
+
+  // Preserve DB-backed documents already hydrated into memory
+  for (const [id, doc] of documentIndex.entries()) {
+    if (doc.storageBackend === 'database') {
+      newIndex.set(id, doc);
+    }
+  }
 
   if (!existsSync(basePath)) {
     log.warn(`Knowledge base directory not found: ${basePath}`);
+    documentIndex = newIndex;
     isIndexed = true;
     return;
   }
 
-  const newIndex = new Map<string, IndexedDocument>();
   const files = findMarkdownFiles(basePath);
 
   for (const filePath of files) {
@@ -68,30 +73,73 @@ export function buildIndex(): void {
       const rawContent = readFileSync(filePath, 'utf-8');
       const id = relative(basePath, filePath).replace(/\\/g, '/');
 
-      // Skip README files
       if (id.toLowerCase() === 'readme.md') continue;
 
       const doc = parseDocument(rawContent, filePath, id);
       newIndex.set(id, doc);
 
-      log.debug(`Indexed document: ${doc.metadata.title}`, {
+      log.debug(`Indexed markdown document: ${doc.metadata.title}`, {
         sections: doc.sections.length,
         category: doc.metadata.category,
       });
-    } catch (error: any) {
-      log.error(`Failed to index document ${filePath}: ${error.message}`);
+    } catch (error: unknown) {
+      log.error(`Failed to index document ${filePath}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
 
   documentIndex = newIndex;
   isIndexed = true;
 
-  log.info(`Document index built: ${newIndex.size} documents`);
+  log.info(`Document index built: ${newIndex.size} total documents`);
 }
 
 /**
- * Recursively find all .md files in a directory.
+ * Hydrate persisted DB documents (PDF manuals & DB docs) + disk markdown into memory.
+ * Safe in test/offline environments — falls back to disk markdown if DB is unavailable.
  */
+export async function ensureUnifiedIndex(forceRefresh = false): Promise<void> {
+  if (!isIndexed || forceRefresh) {
+    buildIndex();
+  }
+
+  if (!forceRefresh && lastDbSyncAt > 0 && Date.now() - lastDbSyncAt < DB_SYNC_TTL_MS) {
+    return;
+  }
+
+  const dbDocs = await loadKnowledgeDocumentsFromDb();
+
+  if (forceRefresh) {
+    for (const [id, doc] of documentIndex.entries()) {
+      if (doc.storageBackend === 'database') {
+        documentIndex.delete(id);
+      }
+    }
+  }
+
+  for (const doc of dbDocs) {
+    documentIndex.set(doc.id, doc);
+  }
+
+  lastDbSyncAt = Date.now();
+}
+
+/**
+ * Immediately cache or update a DB-backed document without waiting for TTL.
+ */
+export function upsertCachedDocument(doc: IndexedDocument): void {
+  ensureIndexed();
+  documentIndex.set(doc.id, doc);
+  lastDbSyncAt = Date.now();
+}
+
+/**
+ * Immediately remove a document from the in-memory index cache.
+ */
+export function removeCachedDocument(documentId: string): void {
+  documentIndex.delete(documentId);
+  lastDbSyncAt = Date.now();
+}
+
 function findMarkdownFiles(dirPath: string): string[] {
   const results: string[] = [];
 
@@ -113,9 +161,6 @@ function findMarkdownFiles(dirPath: string): string[] {
   return results;
 }
 
-/**
- * Ensure the index is built. Called before any read operation.
- */
 function ensureIndexed(): void {
   if (!isIndexed) {
     buildIndex();
@@ -123,26 +168,30 @@ function ensureIndexed(): void {
 }
 
 /**
- * Invalidate the index so it rebuilds on next access.
- * Useful after documents are added, modified, or removed.
+ * Invalidate both disk and DB caches so the index rebuilds cleanly on next access.
  */
 export function invalidateIndex(): void {
   documentIndex.clear();
   isIndexed = false;
+  lastDbSyncAt = 0;
   log.debug('Document index invalidated');
+}
+
+function isDocumentVisibleToOrg(doc: IndexedDocument, organizationId?: string | null): boolean {
+  if (!doc.organizationId) return true; // System-wide / shared document
+  if (!organizationId) return false;
+  return doc.organizationId === organizationId;
 }
 
 // ── Search ────────────────────────────────────────────────────────────────────
 
 /**
- * Search the knowledge base for sections matching the query.
+ * Stage-1 Hybrid Search across markdown sections and PDF PageIndex nodes.
  *
- * Search strategy:
- * 1. Tokenize the query into terms
- * 2. For each document, check frontmatter keywords + section content
- * 3. Score each section by term matches (title > keyword > heading > content)
- * 4. Apply category and equipment type filters
- * 5. Return top results sorted by score
+ * Weights:
+ *   title (+5), keywords/equipment/manufacturer/model (+3),
+ *   exact technical code/model match (+4), heading/path (+2),
+ *   PageIndex node summary (+2), content (+1).
  */
 export function searchDocuments(params: DocumentSearchParams): DocumentSearchResult {
   ensureIndexed();
@@ -150,31 +199,27 @@ export function searchDocuments(params: DocumentSearchParams): DocumentSearchRes
   const limit = params.limit ?? DEFAULT_SEARCH_LIMIT;
   const allMatches: DocumentSearchMatch[] = [];
 
-  // If no search text, return all documents' first sections (filtered by category/equipment)
-  const searchTerms = params.text
-    ? tokenizeQuery(params.text)
-    : [];
+  const searchTerms = params.text ? tokenizeQuery(params.text) : [];
 
   for (const doc of documentIndex.values()) {
-    // Apply category filter
+    if (!isDocumentVisibleToOrg(doc, params.organizationId)) {
+      continue;
+    }
+
     if (params.category && doc.metadata.category !== params.category) {
       continue;
     }
 
-    // Apply equipment type filter
     if (params.equipmentType) {
       const equipLower = params.equipmentType.toLowerCase();
       const hasMatch = doc.metadata.equipmentTypes.some(
         (et) => et.toLowerCase().includes(equipLower) || equipLower.includes(et.toLowerCase()),
       );
       if (!hasMatch && doc.metadata.equipmentTypes.length > 0) {
-        // If the doc has equipment types but none match, skip
-        // (docs with empty equipment_types are considered universal)
         continue;
       }
     }
 
-    // If no search terms, include the document with its intro section
     if (searchTerms.length === 0) {
       const introSection = doc.sections[0];
       if (introSection) {
@@ -182,8 +227,14 @@ export function searchDocuments(params: DocumentSearchParams): DocumentSearchRes
           documentId: doc.id,
           documentTitle: doc.metadata.title,
           category: doc.metadata.category,
+          sourceType: doc.sourceType ?? 'markdown',
+          sectionIndex: introSection.index,
+          nodeId: introSection.nodeId,
           sectionHeading: introSection.heading,
           headingPath: introSection.headingPath,
+          pageStart: introSection.pageStart ?? null,
+          pageEnd: introSection.pageEnd ?? null,
+          summary: introSection.summary,
           content: truncateContent(introSection.content),
           score: 1,
           matchedTerms: [],
@@ -192,7 +243,6 @@ export function searchDocuments(params: DocumentSearchParams): DocumentSearchRes
       continue;
     }
 
-    // Score each section
     for (const section of doc.sections) {
       const { score, matchedTerms } = scoreSection(doc, section, searchTerms);
 
@@ -201,8 +251,14 @@ export function searchDocuments(params: DocumentSearchParams): DocumentSearchRes
           documentId: doc.id,
           documentTitle: doc.metadata.title,
           category: doc.metadata.category,
+          sourceType: doc.sourceType ?? 'markdown',
+          sectionIndex: section.index,
+          nodeId: section.nodeId,
           sectionHeading: section.heading,
           headingPath: section.headingPath,
+          pageStart: section.pageStart ?? null,
+          pageEnd: section.pageEnd ?? null,
+          summary: section.summary,
           content: truncateContent(section.content),
           score,
           matchedTerms,
@@ -211,10 +267,8 @@ export function searchDocuments(params: DocumentSearchParams): DocumentSearchRes
     }
   }
 
-  // Sort by score descending
   allMatches.sort((a, b) => b.score - a.score);
 
-  // Deduplicate documents (keep best section per document, up to 2 per doc)
   const perDocCount = new Map<string, number>();
   const results: DocumentSearchMatch[] = [];
 
@@ -238,10 +292,18 @@ export function searchDocuments(params: DocumentSearchParams): DocumentSearchRes
 
 // ── Scoring ───────────────────────────────────────────────────────────────────
 
-/**
- * Score how well a section matches the search terms.
- * Weights: title match (5), keyword match (3), heading match (2), content match (1).
- */
+function matchesTerm(text: string, termLower: string): boolean {
+  if (!text || !termLower) return false;
+  // For short plain terms (<= 3 chars, like "hi", "pm", "ct", "ac"), require
+  // word boundaries so they do not spuriously match inside words ("this", "which", "machine").
+  if (termLower.length <= 3 && !/[\s-]/.test(termLower)) {
+    const escaped = termLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const wordBoundaryRe = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'u');
+    return wordBoundaryRe.test(text);
+  }
+  return text.includes(termLower);
+}
+
 function scoreSection(
   doc: IndexedDocument,
   section: DocumentSection,
@@ -252,31 +314,47 @@ function scoreSection(
 
   const titleLower = doc.metadata.title.toLowerCase();
   const keywordsLower = doc.metadata.keywords.map((k) => k.toLowerCase());
-  const headingLower = section.heading.toLowerCase();
+  const equipLower = doc.metadata.equipmentTypes.map((e) => e.toLowerCase());
+  const modelMetaLower = `${doc.manufacturer || ''} ${doc.modelNumber || ''}`.toLowerCase().trim();
+  const headingLower = `${section.heading} ${section.headingPath}`.toLowerCase();
+  const summaryLower = (section.summary || '').toLowerCase();
   const contentLower = section.content.toLowerCase();
 
   for (const term of searchTerms) {
     const termLower = term.toLowerCase();
     let termScore = 0;
 
-    // Title match (highest weight)
-    if (titleLower.includes(termLower)) {
+    if (matchesTerm(titleLower, termLower)) {
       termScore += 5;
     }
 
-    // Keyword match
-    if (keywordsLower.some((kw) => kw.includes(termLower) || termLower.includes(kw))) {
+    if (
+      keywordsLower.some((kw) => matchesTerm(kw, termLower) || matchesTerm(termLower, kw)) ||
+      equipLower.some((eq) => matchesTerm(eq, termLower) || matchesTerm(termLower, eq)) ||
+      (modelMetaLower && matchesTerm(modelMetaLower, termLower))
+    ) {
       termScore += 3;
     }
 
-    // Heading match
-    if (headingLower.includes(termLower)) {
+    if (matchesTerm(headingLower, termLower)) {
       termScore += 2;
     }
 
-    // Content match
-    if (contentLower.includes(termLower)) {
+    if (summaryLower && matchesTerm(summaryLower, termLower)) {
+      termScore += 2;
+    }
+
+    if (matchesTerm(contentLower, termLower)) {
       termScore += 1;
+    }
+
+    // Technical alphanumeric / error-code boost (e.g. "e-204", "mx500", "spo2")
+    const looksLikeTechCode = /[a-z]/i.test(termLower) && /\d|-/.test(termLower) && termLower.length >= 3;
+    if (
+      looksLikeTechCode &&
+      (matchesTerm(headingLower, termLower) || matchesTerm(summaryLower, termLower) || matchesTerm(contentLower, termLower))
+    ) {
+      termScore += 4;
     }
 
     if (termScore > 0) {
@@ -288,23 +366,18 @@ function scoreSection(
   return { score, matchedTerms };
 }
 
-/**
- * Tokenize a search query into meaningful terms.
- * Keeps multi-word phrases when they appear as known compound terms.
- */
 function tokenizeQuery(text: string): string[] {
-  // First, extract quoted phrases
   const phrases: string[] = [];
   const withoutQuotes = text.replace(/"([^"]+)"/g, (_, phrase) => {
     phrases.push(phrase.trim());
     return '';
   });
 
-  // Split remaining text into individual words
   const words = withoutQuotes
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w.length > 1) // Drop single chars
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter((w) => w.length > 1)
     .filter((w) => !STOP_WORDS.has(w));
 
   return [...phrases, ...words];
@@ -320,25 +393,27 @@ const STOP_WORDS = new Set([
   'me', 'my', 'we', 'our', 'you', 'your', 'he', 'she', 'they', 'them',
 ]);
 
-// ── Get/List ──────────────────────────────────────────────────────────────────
+// ── Get / Outline / List ──────────────────────────────────────────────────────
 
-/**
- * Get a specific document by ID with all its sections.
- */
-export function getDocument(documentId: string): IndexedDocument | undefined {
+export function getDocument(
+  documentId: string,
+  organizationId?: string | null,
+): IndexedDocument | undefined {
   ensureIndexed();
-  return documentIndex.get(documentId);
+  const doc = documentIndex.get(documentId);
+  if (!doc) return undefined;
+  if (organizationId !== undefined && !isDocumentVisibleToOrg(doc, organizationId)) {
+    return undefined;
+  }
+  return doc;
 }
 
-/**
- * Get a specific section of a document.
- */
 export function getDocumentSection(
   documentId: string,
   sectionIndex: number,
+  organizationId?: string | null,
 ): { document: IndexedDocument; section: DocumentSection } | undefined {
-  ensureIndexed();
-  const doc = documentIndex.get(documentId);
+  const doc = getDocument(documentId, organizationId);
   if (!doc) return undefined;
 
   const section = doc.sections[sectionIndex];
@@ -347,15 +422,54 @@ export function getDocumentSection(
   return { document: doc, section };
 }
 
-/**
- * List all available documents with summary info.
- */
-export function listDocuments(category?: string): DocumentListItem[] {
+export function getDocumentNode(
+  documentId: string,
+  nodeId: string,
+  organizationId?: string | null,
+): { document: IndexedDocument; section: DocumentSection; children: DocumentSection[] } | undefined {
+  const doc = getDocument(documentId, organizationId);
+  if (!doc) return undefined;
+
+  const section = doc.sections.find((s) => s.nodeId === nodeId);
+  if (!section) return undefined;
+
+  const children = doc.sections.filter((s) => s.parentNodeId === nodeId);
+  return { document: doc, section, children };
+}
+
+export function getDocumentTreeOutline(
+  documentId: string,
+  organizationId?: string | null,
+): DocumentTreeOutlineItem[] | undefined {
+  const doc = getDocument(documentId, organizationId);
+  if (!doc) return undefined;
+
+  return doc.sections.map((s) => ({
+    index: s.index,
+    nodeId: s.nodeId || String(s.index + 1).padStart(4, '0'),
+    parentNodeId: s.parentNodeId ?? null,
+    heading: s.heading,
+    headingPath: s.headingPath,
+    depth: s.depth,
+    pageStart: s.pageStart ?? null,
+    pageEnd: s.pageEnd ?? null,
+    summary: s.summary,
+    wordCount: s.wordCount,
+  }));
+}
+
+export function listDocuments(
+  category?: string,
+  organizationId?: string | null,
+): DocumentListItem[] {
   ensureIndexed();
 
   const items: DocumentListItem[] = [];
 
   for (const doc of documentIndex.values()) {
+    if (organizationId !== undefined && !isDocumentVisibleToOrg(doc, organizationId)) {
+      continue;
+    }
     if (category && doc.metadata.category !== category) {
       continue;
     }
@@ -364,27 +478,41 @@ export function listDocuments(category?: string): DocumentListItem[] {
 
     items.push({
       id: doc.id,
+      dbId: doc.dbId,
       title: doc.metadata.title,
       category: doc.metadata.category,
       equipmentTypes: doc.metadata.equipmentTypes,
       sectionCount: doc.sections.length,
       totalWords,
       lastUpdated: doc.metadata.lastUpdated,
+      sourceType: doc.sourceType ?? 'markdown',
+      storageBackend: doc.storageBackend ?? 'filesystem',
+      manufacturer: doc.manufacturer ?? null,
+      modelNumber: doc.modelNumber ?? null,
+      pageCount: doc.pageCount ?? null,
+      indexMode: doc.indexMode ?? 'markdown_headings',
+      ingestionStatus: doc.ingestionStatus ?? 'ready',
+      ingestionWarning: doc.ingestionWarning ?? null,
+      hasDownloadableFile: doc.hasDownloadableFile ?? false,
+      hasAiSummaries: doc.indexMode === 'ai_tree',
     });
   }
 
-  // Sort by category then title
   items.sort((a, b) => a.category.localeCompare(b.category) || a.title.localeCompare(b.title));
 
   return items;
 }
 
-/**
- * Get the total count of indexed documents.
- */
-export function getDocumentCount(): number {
+export function getDocumentCount(organizationId?: string | null): number {
   ensureIndexed();
-  return documentIndex.size;
+  if (organizationId === undefined) {
+    return documentIndex.size;
+  }
+  let count = 0;
+  for (const doc of documentIndex.values()) {
+    if (isDocumentVisibleToOrg(doc, organizationId)) count++;
+  }
+  return count;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

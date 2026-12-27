@@ -12,6 +12,7 @@ import {
   BookOpen,
   Plug,
   Bot,
+  Wand2,
   ShieldAlert,
   CheckCircle2,
   Power,
@@ -31,6 +32,7 @@ import { ProviderSetup } from './provider-setup';
 import { KnowledgeBaseBrowser } from './knowledge-base-browser';
 import { MCPServerManager } from './mcp-server-manager';
 import { BackgroundAgentsPanel } from './background-agents';
+import { SkillsManager } from './skills-manager';
 
 interface CopilotSettingsTabsProps {
   initialSettings: CopilotSettingsView;
@@ -240,9 +242,9 @@ export function CopilotSettingsTabs({
         </Card>
       </div>
 
-      {/* ── Main 4 Tabs ── */}
+      {/* ── Main 5 Tabs ── */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full h-auto p-1 gap-1">
+        <TabsList className="grid grid-cols-2 md:grid-cols-5 w-full h-auto p-1 gap-1">
           <TabsTrigger value="providers" className="flex items-center gap-2 py-2.5">
             <Cpu className="h-4 w-4" />
             <span>{t('copilot.tabs.providers')}</span>
@@ -250,6 +252,10 @@ export function CopilotSettingsTabs({
           <TabsTrigger value="knowledge-base" className="flex items-center gap-2 py-2.5">
             <BookOpen className="h-4 w-4" />
             <span>{t('copilot.tabs.knowledgeBase')}</span>
+          </TabsTrigger>
+          <TabsTrigger value="skills" className="flex items-center gap-2 py-2.5">
+            <Wand2 className="h-4 w-4" />
+            <span>{t('copilot.tabs.skills')}</span>
           </TabsTrigger>
           <TabsTrigger value="mcp" className="flex items-center gap-2 py-2.5">
             <Plug className="h-4 w-4" />
@@ -277,6 +283,15 @@ export function CopilotSettingsTabs({
             isSysAdmin={settings.isSysAdmin}
             onUpdated={refreshSettings}
             onJumpToMCP={() => setActiveTab('mcp')}
+          />
+        </TabsContent>
+
+        <TabsContent value="skills" className="space-y-6">
+          <SkillsManager
+            skills={settings.skills}
+            availableReadTools={settings.availableReadTools}
+            isSysAdmin={settings.isSysAdmin}
+            onUpdated={refreshSettings}
           />
         </TabsContent>
 

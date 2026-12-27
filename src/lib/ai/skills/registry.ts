@@ -1,17 +1,17 @@
 /**
  * BEMMS AI — Skill Registry
  *
- * Central registry for biomedical engineering skills.
- * Skills self-register on import, and the orchestrator uses the registry
- * to match user intent and load the appropriate skill context.
+ * Central registry for biomedical engineering skills (built-in workflows + DB-persisted
+ * custom skills and enable/override toggles).
  */
 
-import type { SkillDefinition, SkillMatch } from './types';
+import type { SkillContextType, SkillDefinition, SkillMatch } from './types';
 import { getLogger } from '@/lib/logger';
 
 const log = getLogger('ai:skills');
 
 const registry = new Map<string, SkillDefinition>();
+const builtinDefaults = new Map<string, SkillDefinition>();
 
 // ── Registration ──────────────────────────────────────────────────────────────
 
@@ -19,69 +19,115 @@ const registry = new Map<string, SkillDefinition>();
  * Register a skill in the global registry.
  */
 export function registerSkill(skill: SkillDefinition): void {
-  if (registry.has(skill.id)) {
-    log.warn(`Skill "${skill.id}" is already registered — overwriting`);
+  const normalized: SkillDefinition = {
+    ...skill,
+    enabled: skill.enabled ?? true,
+    source: skill.source ?? 'builtin',
+  };
+
+  if (normalized.source === 'builtin') {
+    builtinDefaults.set(normalized.id, normalized);
   }
-  registry.set(skill.id, skill);
-  log.debug(`Skill registered: ${skill.id}`, {
-    triggers: skill.triggerKeywords.length,
-    tools: skill.requiredTools.length,
+
+  if (registry.has(normalized.id)) {
+    log.warn(`Skill "${normalized.id}" is already registered — overwriting`);
+  }
+
+  registry.set(normalized.id, normalized);
+  log.debug(`Skill registered: ${normalized.id}`, {
+    triggers: normalized.triggerKeywords.length,
+    tools: normalized.requiredTools.length,
+    source: normalized.source,
+    enabled: normalized.enabled,
   });
+}
+
+/**
+ * Unregister a custom skill (or reset a built-in override back to its code default).
+ */
+export function unregisterSkill(id: string): boolean {
+  const builtin = builtinDefaults.get(id);
+  if (builtin) {
+    registry.set(id, { ...builtin });
+    return true;
+  }
+  return registry.delete(id);
+}
+
+/**
+ * Reconcile in-memory registry with PostgreSQL-persisted custom skills & overrides.
+ */
+export function applyRuntimeSkills(rows: SkillDefinition[]): void {
+  // Restore clean built-in defaults first
+  for (const [id, skill] of builtinDefaults.entries()) {
+    registry.set(id, { ...skill, enabled: true, source: 'builtin' });
+  }
+
+  // Remove previously hydrated custom skills so deletions reflect cleanly
+  for (const [id, skill] of Array.from(registry.entries())) {
+    if (skill.source === 'custom') {
+      registry.delete(id);
+    }
+  }
+
+  // Apply DB records
+  for (const row of rows) {
+    const isBuiltin = builtinDefaults.has(row.id);
+    registry.set(row.id, {
+      ...row,
+      source: isBuiltin ? 'builtin' : 'custom',
+      enabled: row.enabled ?? true,
+    });
+  }
+}
+
+export function isBuiltinSkill(id: string): boolean {
+  return builtinDefaults.has(id);
 }
 
 // ── Lookup ────────────────────────────────────────────────────────────────────
 
-/**
- * Get a skill by ID.
- */
 export function getSkill(id: string): SkillDefinition | undefined {
   return registry.get(id);
 }
 
-/**
- * Get all registered skills.
- */
 export function getAllSkills(): SkillDefinition[] {
   return Array.from(registry.values());
+}
+
+export function getEnabledSkills(): SkillDefinition[] {
+  return Array.from(registry.values()).filter((s) => s.enabled !== false);
 }
 
 // ── Intent matching ───────────────────────────────────────────────────────────
 
 /**
- * Match user message and page context against registered skills.
- * Returns skills ranked by relevance score.
- *
- * Scoring:
- * - Each matched keyword = +1 point
- * - Context type match = +2 points
- * - Results sorted descending by score
+ * Match user message and page context against enabled registered skills.
  */
 export function matchSkills(
   userMessage: string,
-  contextType?: 'device' | 'ticket' | 'maintenance_task' | 'department' | 'general',
+  contextType?: SkillContextType,
 ): SkillMatch[] {
   const messageLower = userMessage.toLowerCase();
   const matches: SkillMatch[] = [];
 
   for (const skill of registry.values()) {
+    if (skill.enabled === false) continue;
+
     const matchedKeywords: string[] = [];
 
-    // Check trigger keywords
     for (const keyword of skill.triggerKeywords) {
-      if (messageLower.includes(keyword.toLowerCase())) {
+      if (keyword && messageLower.includes(keyword.toLowerCase())) {
         matchedKeywords.push(keyword);
       }
     }
 
-    // Check context relevance
     const contextRelevant = contextType
       ? skill.relevantContextTypes.includes(contextType)
       : false;
 
-    // Calculate score
     const score = matchedKeywords.length + (contextRelevant ? 2 : 0);
 
-    // Only include if there's at least one keyword match or context is relevant
     if (score > 0) {
       matches.push({
         skill,
@@ -92,19 +138,17 @@ export function matchSkills(
     }
   }
 
-  // Sort by score descending
   matches.sort((a, b) => b.score - a.score);
 
   return matches;
 }
 
 /**
- * Get the best matching skill for a user message, or undefined if no match.
- * Requires a minimum score threshold to avoid false positives.
+ * Get the best matching enabled skill for a user message, or undefined if no match.
  */
 export function getBestSkill(
   userMessage: string,
-  contextType?: 'device' | 'ticket' | 'maintenance_task' | 'department' | 'general',
+  contextType?: SkillContextType,
   minScore = 1,
 ): SkillDefinition | undefined {
   const matches = matchSkills(userMessage, contextType);

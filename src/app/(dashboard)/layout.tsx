@@ -41,6 +41,7 @@ export default async function DashboardLayout({
     roles,
     canViewReports,
     engineerRoundEnabled,
+    copilotEnabled,
   };
 
   return (

@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 import { registerTool } from '../registry';
-import { listDocuments, getDocumentCount } from '../../knowledge/documents/service';
+import { ensureUnifiedIndex, listDocuments, getDocumentCount } from '../../knowledge/documents/service';
 import type { ToolDefinition, ToolResult } from '../types';
 import type { DocumentListItem } from '../../knowledge/documents/types';
 
@@ -41,9 +41,11 @@ const documentListTool: ToolDefinition<DocumentListInput, DocumentListResult> = 
   inputSchema,
   requiresApproval: false,
 
-  async execute(input, _actor): Promise<ToolResult<DocumentListResult>> {
+  async execute(input, actor): Promise<ToolResult<DocumentListResult>> {
     try {
-      const documents = listDocuments(input.category);
+      await ensureUnifiedIndex();
+      const orgId = actor.organizationId ?? undefined;
+      const documents = listDocuments(input.category, orgId);
 
       // Build category counts
       const categories: Record<string, number> = {};
@@ -55,7 +57,7 @@ const documentListTool: ToolDefinition<DocumentListInput, DocumentListResult> = 
         success: true,
         data: {
           documents,
-          totalDocuments: getDocumentCount(),
+          totalDocuments: getDocumentCount(orgId),
           categories,
         },
       };

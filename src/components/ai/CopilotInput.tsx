@@ -4,12 +4,15 @@
  * BEMMS AI — Copilot Input
  *
  * Text input component with Enter to send, Shift+Enter for newline,
- * 2000 character limit, disabled while loading, and context-aware placeholders.
+ * 2000 character limit, Stop button while streaming, and context-aware
+ * placeholders. Supports both compact drawer (`panel`) and floating
+ * full-page (`workspace`) variants.
  */
 
 import { useState, useRef, useCallback, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { SendHorizontal, Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { ArrowUp, SendHorizontal, Square } from 'lucide-react';
 import { useCopilot } from './CopilotProvider';
 
 const MAX_LENGTH = 2000;
@@ -19,13 +22,18 @@ const CONTEXT_PLACEHOLDERS: Record<string, string> = {
   ticket: 'Ask about similar tickets, troubleshooting steps...',
   maintenance_task: 'Ask about this maintenance procedure, parts used...',
   department: 'Ask about department equipment health...',
-  general: 'Ask about equipment maintenance, procedures...',
+  general: 'Ask about devices, tickets, engineers, or manuals...',
 };
 
-export function CopilotInput() {
-  const { sendMessage, isLoading, pageContext } = useCopilot();
+interface CopilotInputProps {
+  variant?: 'panel' | 'workspace';
+}
+
+export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
+  const { sendMessage, stopStreaming, isLoading, pageContext } = useCopilot();
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isWorkspace = variant === 'workspace';
 
   const placeholder =
     CONTEXT_PLACEHOLDERS[pageContext?.type || 'general'] ||
@@ -35,7 +43,6 @@ export function CopilotInput() {
     if (!value.trim() || isLoading) return;
     sendMessage(value);
     setValue('');
-    // Reset textarea height
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
@@ -48,7 +55,7 @@ export function CopilotInput() {
         handleSend();
       }
     },
-    [handleSend]
+    [handleSend],
   );
 
   const handleChange = useCallback(
@@ -56,19 +63,78 @@ export function CopilotInput() {
       const newValue = e.target.value;
       if (newValue.length <= MAX_LENGTH) {
         setValue(newValue);
-        // Auto-resize textarea
         const textarea = e.target;
         textarea.style.height = 'auto';
-        textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+        const maxHeight = isWorkspace ? 180 : 120;
+        textarea.style.height = `${Math.min(textarea.scrollHeight, maxHeight)}px`;
       }
     },
-    []
+    [isWorkspace],
   );
 
   const remaining = MAX_LENGTH - value.length;
 
+  if (isWorkspace) {
+    return (
+      <div className="shrink-0 px-3 sm:px-6 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-gradient-to-t from-background via-background to-background/80">
+        <div className="mx-auto w-full max-w-3xl">
+          <div className="flex items-end gap-2 rounded-2xl border border-border bg-card px-3 py-2 shadow-sm focus-within:ring-1 focus-within:ring-ring transition-shadow">
+            <textarea
+              ref={textareaRef}
+              value={value}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              disabled={isLoading}
+              rows={1}
+              className="flex-1 resize-none bg-transparent px-1.5 py-2 text-sm sm:text-[15px] leading-relaxed placeholder:text-muted-foreground focus:outline-none disabled:opacity-60"
+              style={{ minHeight: '40px', maxHeight: '180px' }}
+            />
+
+            {isLoading ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="secondary"
+                onClick={stopStreaming}
+                className="h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 rounded-xl"
+                title="Stop generating"
+                aria-label="Stop generating"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="icon"
+                onClick={handleSend}
+                disabled={!value.trim()}
+                className="h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 rounded-xl"
+                title="Send message"
+                aria-label="Send message"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+
+          <div className="mt-1.5 flex items-center justify-between px-2 text-[11px] text-muted-foreground">
+            <span className="truncate">
+              Enter to send · Shift+Enter for new line
+            </span>
+            {remaining < 250 && (
+              <span className={cn('shrink-0 font-mono', remaining < 50 && 'text-destructive')}>
+                {remaining} left
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="border-t bg-background p-3">
+    <div className="border-t bg-background p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       <div className="flex items-end gap-2">
         <textarea
           ref={textareaRef}
@@ -81,21 +147,34 @@ export function CopilotInput() {
           className="flex-1 resize-none rounded-lg border bg-muted/30 px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50"
           style={{ minHeight: '36px', maxHeight: '120px' }}
         />
-        <Button
-          size="icon"
-          onClick={handleSend}
-          disabled={!value.trim() || isLoading}
-          className="h-9 w-9 shrink-0"
-        >
-          {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
+        {isLoading ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="secondary"
+            onClick={stopStreaming}
+            className="h-9 w-9 shrink-0"
+            title="Stop generating"
+            aria-label="Stop generating"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="icon"
+            onClick={handleSend}
+            disabled={!value.trim()}
+            className="h-9 w-9 shrink-0"
+            title="Send message"
+            aria-label="Send message"
+          >
             <SendHorizontal className="h-4 w-4" />
-          )}
-        </Button>
+          </Button>
+        )}
       </div>
       {remaining < 200 && (
-        <p className="mt-1 text-right text-[10px] text-muted-foreground">
+        <p className="mt-1 text-end text-[10px] text-muted-foreground">
           {remaining} characters remaining
         </p>
       )}

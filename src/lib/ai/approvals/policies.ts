@@ -70,3 +70,11 @@ registerApprovalPolicy({
   approvalLevel: 'confirmation',
   expiresAfterMinutes: 30,
 });
+
+registerApprovalPolicy({
+  toolName: 'skill.propose_create',
+  actionLabel: 'Create Agent Skill',
+  requiresApproval: true,
+  approvalLevel: 'admin_approval',
+  expiresAfterMinutes: 30,
+});

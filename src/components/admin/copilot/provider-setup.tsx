@@ -364,7 +364,10 @@ export function ProviderSetup({
                     : 'Choose the primary LLM provider for Copilot reasoning. API keys are encrypted at rest with AES-256-GCM.'}
                 </CardDescription>
               </div>
-              <Badge variant={provider.source === 'database' ? 'default' : 'outline'}>
+              <Badge
+                variant={provider.source === 'database' ? 'default' : 'outline'}
+                className="whitespace-nowrap shrink-0 self-start sm:self-center"
+              >
                 {provider.source === 'database'
                   ? (isArabic ? 'مصدر: قاعدة البيانات' : 'Source: Database')
                   : provider.source === 'env'
@@ -374,39 +377,42 @@ export function ProviderSetup({
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-6">
-            {/* Provider Picker Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {AI_PROVIDER_PRESETS.map((preset) => {
-                const selected = providerId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={!isSysAdmin}
-                    onClick={() => handleSelectProviderCard(preset.id)}
-                    className={`text-start rounded-lg border p-3.5 transition-all ${
-                      selected
-                        ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                        : 'border-border hover:border-primary/40 hover:bg-muted/30'
-                    } ${!isSysAdmin ? 'opacity-75 cursor-not-allowed' : ''}`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-semibold text-sm">
-                        {isArabic ? preset.nameAr : preset.name}
-                      </span>
-                      {selected && (
-                        <Badge variant="default" className="text-[10px]">
-                          {isArabic ? 'محدد' : 'Selected'}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {isArabic ? preset.descriptionAr : preset.description}
-                    </p>
-                  </button>
-                );
-              })}
+          <CardContent className="space-y-5">
+            {/* Provider Dropdown Selector */}
+            <div className="space-y-2 max-w-md">
+              <Label htmlFor="default-provider-select">
+                {isArabic ? 'نوع المزود (Provider)' : 'AI Provider'}
+              </Label>
+              <Select
+                disabled={!isSysAdmin}
+                value={providerId}
+                onValueChange={(val) => handleSelectProviderCard(val as CopilotProviderId)}
+              >
+                <SelectTrigger id="default-provider-select" className="w-full">
+                  <SelectValue placeholder={isArabic ? 'اختر مزود الذكاء الاصطناعي' : 'Select a provider'}>
+                    {activePreset ? (isArabic ? activePreset.nameAr : activePreset.name) : providerId}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {AI_PROVIDER_PRESETS.map((preset) => (
+                    <SelectItem key={preset.id} value={preset.id} className="py-2">
+                      <div className="flex flex-col text-start">
+                        <span className="font-medium text-sm">
+                          {isArabic ? preset.nameAr : preset.name}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground leading-snug">
+                          {isArabic ? preset.descriptionAr : preset.description}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {activePreset && (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {isArabic ? activePreset.descriptionAr : activePreset.description}
+                </p>
+              )}
             </div>
 
             {/* Configuration Fields */}

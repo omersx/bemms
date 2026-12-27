@@ -140,7 +140,7 @@ export interface MCPToolCallResult {
 
 export const MCP_DEFAULTS = {
   maxConcurrency: 3,
-  connectTimeoutMs: 10_000,
+  connectTimeoutMs: 45_000,   // 45 seconds (allows npx package download/startup)
   idleTimeoutMs: 300_000,     // 5 minutes
   callTimeoutMs: 30_000,      // 30 seconds
   cooldownMs: 60_000,         // 1 minute after error

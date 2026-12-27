@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { hasPermission, hasRole } from '@/lib/auth/rbac';
 import { isEngineerRoundEnabled } from '@/lib/actions/engineer-rounds';
+import { isCopilotEnabled } from '@/lib/actions/ai-knowledge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +23,7 @@ import {
   ChevronRight,
   User,
   Route,
+  Sparkles,
 } from 'lucide-react';
 import { SignOutButton } from '@/components/shared/sign-out-button';
 import { MoreItemBadge } from '@/components/layout/more-item-badge';
@@ -40,15 +42,17 @@ export default async function MorePage() {
     fullName?: string;
     email?: string;
     roles?: string[];
+    organizationId?: string | null;
   };
 
   const roles = user.roles || [];
   const isAdmin = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
   const isBiomed = hasRole(roles, 'BIOMED_ENG', 'BIOMED_TECH', 'BIOMED_MGR');
   const isStaffOnly = hasRole(roles, 'STAFF', 'DEPT_MGR') && !isBiomed && !isAdmin;
-  const [canViewReports, engineerRoundEnabled] = await Promise.all([
+  const [canViewReports, engineerRoundEnabled, copilotEnabled] = await Promise.all([
     hasPermission(user.id, roles, 'REPORTS', 'VIEW'),
-    isEngineerRoundEnabled(),
+    isEngineerRoundEnabled(user.organizationId ?? undefined),
+    isCopilotEnabled(user.organizationId ?? undefined),
   ]);
 
   const formatRoleBadge = (role: string) => {
@@ -178,6 +182,17 @@ export default async function MorePage() {
                 href: '/reports',
                 icon: BarChart3,
                 color: 'text-rose-500 bg-rose-50 dark:bg-rose-950',
+              },
+            ]
+          : []),
+        ...(copilotEnabled
+          ? [
+              {
+                label: t('moreMenu.items.aiCopilot'),
+                description: t('moreMenu.items.aiCopilotDesc'),
+                href: '/copilot',
+                icon: Sparkles,
+                color: 'text-violet-500 bg-violet-50 dark:bg-violet-950',
               },
             ]
           : []),

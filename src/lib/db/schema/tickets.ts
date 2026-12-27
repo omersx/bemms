@@ -85,6 +85,8 @@ export const serviceTickets = pgTable('service_tickets', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({
   lookupIdx: index('idx_tickets_lookup').on(t.organizationId, t.hospitalId, t.departmentId, t.statusCode),
+  reportedAtIdx: index('idx_tickets_org_reported_at').on(t.organizationId, t.reportedAt),
+  deptReportedAtIdx: index('idx_tickets_org_dept_reported_at').on(t.organizationId, t.departmentId, t.reportedAt),
   ticketNumIdx: index('idx_tickets_number').on(t.organizationId, t.ticketNumber),
   deviceIdx: index('idx_tickets_device').on(t.deviceId, t.statusCode),
   assigneeIdx: index('idx_tickets_assignee').on(t.assignedEngineerUserId, t.statusCode),

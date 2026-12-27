@@ -48,7 +48,7 @@ const mcpServerConfigSchema = z.object({
   approvalRequired: z.array(z.string()).optional(),
   blockedTools: z.array(z.string()).optional(),
   maxConcurrency: z.number().int().min(1).max(20).optional(),
-  connectTimeoutMs: z.number().int().min(1000).max(60000).optional(),
+  connectTimeoutMs: z.number().int().min(1000).max(120000).optional(),
   idleTimeoutMs: z.number().int().min(10000).max(3600000).optional(),
   callTimeoutMs: z.number().int().min(5000).max(120000).optional(),
 }).refine(

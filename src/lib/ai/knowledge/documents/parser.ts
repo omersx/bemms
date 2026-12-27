@@ -2,7 +2,7 @@
  * BEMMS AI — Document Parser
  *
  * Parses markdown files with YAML frontmatter into structured documents
- * with section-level chunks for search and retrieval.
+ * with hierarchical tree nodes and section-level chunks for search and retrieval.
  */
 
 import type {
@@ -90,32 +90,77 @@ function parseFrontmatterYaml(raw: string): DocumentMetadata {
   };
 }
 
-// ── Section splitting ─────────────────────────────────────────────────────────
+// ── Section splitting & tree metadata ─────────────────────────────────────────
 
 const HEADING_REGEX = /^(#{1,6})\s+(.+?)\s*$/;
 
 /**
- * Split markdown body into sections by headings.
- * Each section includes its heading, depth, content, and a hierarchical heading path.
+ * Format a 0-based flat section index into a deterministic 4-digit node ID (e.g., "0001").
+ */
+export function formatNodeId(index: number): string {
+  return String(index + 1).padStart(4, '0');
+}
+
+/**
+ * Build a concise deterministic summary (up to ~220 chars) from section body text.
+ */
+export function buildExtractiveSummary(content: string, fallbackHeading?: string): string {
+  const cleaned = content
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s*[-*>#|]+\s*/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) {
+    return fallbackHeading ? `Section: ${fallbackHeading}` : '';
+  }
+
+  if (cleaned.length <= 220) {
+    return cleaned;
+  }
+
+  // Prefer stopping at a sentence boundary within 100..220 chars
+  const slice = cleaned.slice(0, 220);
+  const lastPeriod = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('; '));
+  if (lastPeriod >= 90) {
+    return slice.slice(0, lastPeriod + 1).trim();
+  }
+
+  const lastSpace = slice.lastIndexOf(' ');
+  return `${(lastSpace > 80 ? slice.slice(0, lastSpace) : slice).trim()}…`;
+}
+
+/**
+ * Split markdown body into hierarchical sections by headings.
+ * Each section includes its heading, depth, heading path, nodeId, parentNodeId, and extractive summary.
  */
 export function splitIntoSections(body: string): DocumentSection[] {
   const lines = body.replace(/\r\n?/g, '\n').split('\n');
   const sections: DocumentSection[] = [];
-  const headingStack: Array<{ text: string; depth: number }> = [];
+  const headingStack: Array<{ text: string; depth: number; nodeId: string }> = [];
 
   let currentHeading = '';
   let currentDepth = 0;
+  let currentParentNodeId: string | null = null;
+  let currentNodeId = '';
+  let currentPathSnapshot: Array<{ text: string; depth: number }> = [];
   let currentContent: string[] = [];
   let sectionIndex = 0;
 
   function flushSection(): void {
     const content = currentContent.join('\n').trim();
     if (content || currentHeading) {
+      const idx = sectionIndex++;
+      const nodeId = currentNodeId || formatNodeId(idx);
+      const heading = currentHeading || '(Introduction)';
       sections.push({
-        index: sectionIndex++,
-        heading: currentHeading || '(Introduction)',
+        index: idx,
+        nodeId,
+        parentNodeId: currentParentNodeId,
+        heading,
         depth: currentDepth,
-        headingPath: buildHeadingPath(headingStack, currentHeading, currentDepth),
+        headingPath: buildHeadingPath(currentPathSnapshot, currentHeading),
+        summary: buildExtractiveSummary(content, heading),
         content,
         wordCount: content.split(/\s+/).filter(Boolean).length,
       });
@@ -127,18 +172,22 @@ export function splitIntoSections(body: string): DocumentSection[] {
     const headingMatch = line.match(HEADING_REGEX);
 
     if (headingMatch) {
-      // Flush previous section
       flushSection();
 
       const depth = headingMatch[1].length;
       const text = headingMatch[2].trim();
 
-      // Update heading stack: pop everything at the same or deeper level
       while (headingStack.length > 0 && headingStack[headingStack.length - 1].depth >= depth) {
         headingStack.pop();
       }
-      headingStack.push({ text, depth });
 
+      const parent = headingStack.length > 0 ? headingStack[headingStack.length - 1] : null;
+      const nextNodeId = formatNodeId(sectionIndex);
+      headingStack.push({ text, depth, nodeId: nextNodeId });
+
+      currentNodeId = nextNodeId;
+      currentParentNodeId = parent ? parent.nodeId : null;
+      currentPathSnapshot = headingStack.map(({ text: t, depth: d }) => ({ text: t, depth: d }));
       currentHeading = text;
       currentDepth = depth;
     } else {
@@ -146,7 +195,6 @@ export function splitIntoSections(body: string): DocumentSection[] {
     }
   }
 
-  // Flush last section
   flushSection();
 
   return sections;
@@ -158,12 +206,10 @@ export function splitIntoSections(body: string): DocumentSection[] {
 function buildHeadingPath(
   stack: Array<{ text: string; depth: number }>,
   currentHeading: string,
-  _currentDepth: number,
 ): string {
   if (!currentHeading) return '(Introduction)';
 
   const path = stack.map((h) => h.text);
-  // If the current heading is the last in the stack, the path already includes it
   if (path[path.length - 1] !== currentHeading) {
     path.push(currentHeading);
   }
@@ -182,6 +228,10 @@ export function parseDocument(rawContent: string, filePath: string, id: string):
   return {
     id,
     filePath,
+    sourceType: 'markdown',
+    storageBackend: 'filesystem',
+    indexMode: 'markdown_headings',
+    ingestionStatus: 'ready',
     metadata,
     sections,
     rawContent,

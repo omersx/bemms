@@ -12,7 +12,7 @@ vi.mock('@/lib/db', () => ({
   db: {},
 }));
 
-import { formatStructuredEvidence } from '../orchestrator/orchestrator';
+import { formatStructuredEvidence, isSimpleGreeting } from '../orchestrator/orchestrator';
 import type { HistoricalMaintenanceCase } from '../knowledge/types';
 
 const SAMPLE_CASE: HistoricalMaintenanceCase = {
@@ -91,5 +91,23 @@ describe('formatStructuredEvidence fallback messaging', () => {
 
     expect(text).toContain('The AI model is temporarily unavailable');
     expect(text).not.toContain('No AI model provider is connected yet');
+  });
+});
+
+describe('isSimpleGreeting fast-path detection', () => {
+  it('detects brief English and Arabic greetings and acknowledgments', () => {
+    expect(isSimpleGreeting('hi')).toBe(true);
+    expect(isSimpleGreeting('Hello Copilot!')).toBe(true);
+    expect(isSimpleGreeting('good morning')).toBe(true);
+    expect(isSimpleGreeting('thanks')).toBe(true);
+    expect(isSimpleGreeting('مرحبا')).toBe(true);
+    expect(isSimpleGreeting('السلام عليكم')).toBe(true);
+  });
+
+  it('does not treat real technical or maintenance questions as greetings', () => {
+    expect(isSimpleGreeting('hi, check ventilator E-204 error')).toBe(false);
+    expect(isSimpleGreeting('Show overdue PM tasks for ICU')).toBe(false);
+    expect(isSimpleGreeting('calibration steps for Philips MX500')).toBe(false);
+    expect(isSimpleGreeting('What issues has this device had?')).toBe(false);
   });
 });

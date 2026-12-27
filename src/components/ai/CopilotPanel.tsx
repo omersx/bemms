@@ -18,8 +18,8 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sparkles, Archive, MessageSquarePlus, AlertTriangle, ArrowRight } from 'lucide-react';
+import { Sparkles, Archive, MessageSquarePlus, AlertTriangle, ArrowRight, Bot, Maximize2 } from 'lucide-react';
+import { COPILOT_STARTER_PROMPTS } from '@/lib/ai/orchestrator/sessions';
 import { useCopilot } from './CopilotProvider';
 import { CopilotMessageBubble } from './CopilotMessage';
 import { CopilotInput } from './CopilotInput';
@@ -39,17 +39,18 @@ export function CopilotPanel() {
     pageContext,
     modelConfigured,
     canConfigure,
+    sendMessage,
   } = useCopilot();
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAutoScrolling = useRef(true);
 
-  // Auto-scroll to bottom when new content arrives
+  // Auto-scroll to bottom when new content or loading indicator appears
   useEffect(() => {
     if (isAutoScrolling.current && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, activeSteps]);
+  }, [messages, activeSteps, isLoading]);
 
   // Track if user has scrolled up (disable auto-scroll)
   const handleScroll = () => {
@@ -83,6 +84,18 @@ export function CopilotPanel() {
                 title="New session"
               >
                 <MessageSquarePlus className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                asChild
+                title="Open full page"
+              >
+                <Link href="/copilot" onClick={closePanel}>
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span className="sr-only">Open full page</span>
+                </Link>
               </Button>
               {sessionId && (
                 <Button
@@ -132,7 +145,7 @@ export function CopilotPanel() {
         >
           <div className="space-y-4 p-4">
             {messages.length === 0 && !isLoading && (
-              <EmptyState />
+              <EmptyState onSelectPrompt={(prompt) => void sendMessage(prompt)} />
             )}
 
             {messages.map((msg, index) => {
@@ -150,13 +163,13 @@ export function CopilotPanel() {
               );
             })}
 
-            {/* Active steps for a message that hasn't received text yet */}
-            {isLoading && activeSteps.length > 0 && !messages.some((m) => m.role === 'assistant' && m.steps && m.steps.length > 0 && m.id === messages[messages.length - 1]?.id) && (
+            {/* Instant typing indicator & live steps before assistant text starts */}
+            {isLoading && messages[messages.length - 1]?.role === 'user' && (
               <div className="flex gap-2.5 px-1">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground text-xs">
-                  <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                  <Bot className="h-3.5 w-3.5" />
                 </div>
-                <div className="max-w-[88%]">
+                <div className="min-w-0 max-w-[88%] flex items-center min-h-7">
                   <AgentStepFeed steps={activeSteps} isStreaming />
                 </div>
               </div>
@@ -171,7 +184,7 @@ export function CopilotPanel() {
   );
 }
 
-function EmptyState() {
+function EmptyState({ onSelectPrompt }: { onSelectPrompt: (prompt: string) => void }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <div className="rounded-full bg-primary/10 p-4 mb-4">
@@ -183,16 +196,14 @@ function EmptyState() {
         troubleshooting steps, or past repair procedures.
       </p>
       <div className="mt-4 grid gap-1.5 w-full max-w-[280px]">
-        {[
-          'What issues has this device had?',
-          'Show maintenance history',
-          'Common failure patterns',
-        ].map((suggestion) => (
+        {COPILOT_STARTER_PROMPTS.slice(0, 3).map((item) => (
           <button
-            key={suggestion}
-            className="rounded-md border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors text-left"
+            key={item.id}
+            type="button"
+            onClick={() => onSelectPrompt(item.prompt)}
+            className="rounded-md border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors text-start"
           >
-            {suggestion}
+            {item.title}
           </button>
         ))}
       </div>

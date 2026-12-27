@@ -45,6 +45,10 @@ import {
   providerConfigUpdateSchema,
   providerTestSchema,
   routingConfigUpdateSchema,
+  skillAiDraftSchema,
+  skillIdSchema,
+  skillToggleSchema,
+  skillUpsertSchema,
   type kbCategorySchema,
 } from '@/lib/validators/ai-copilot';
 import {
@@ -69,8 +73,21 @@ import {
   reloadMCPServersFromDB,
 } from '@/lib/ai/settings/runtime-config';
 import { instantiateProviderForTest } from '@/lib/ai/providers/registry';
+import { resolveProviderForMessage } from '@/lib/ai/routing/resolve';
 import { loadSlotConfigFromEnv } from '@/lib/ai/routing/router';
 import { MODEL_SLOTS, type ModelSlot } from '@/lib/ai/routing/types';
+import '@/lib/ai';
+import { getAllSkills, isBuiltinSkill } from '@/lib/ai/skills/registry';
+import {
+  deleteSkillFromDb,
+  hydrateRuntimeSkills,
+  toggleSkillInDb,
+  upsertSkillInDb,
+} from '@/lib/ai/skills/db-store';
+import { slugifySkillId } from '@/lib/ai/skills/markdown';
+import type { SkillContextType, SkillDefinition } from '@/lib/ai/skills/types';
+import { getReadTools } from '@/lib/ai/tools/registry';
+import { filterSafeSkillTools } from '@/lib/ai/tools/skill/propose-create';
 import {
   getMCPServerRegistry,
   isMCPInitialized,
@@ -82,12 +99,22 @@ import {
   type MCPTransport,
 } from '@/lib/ai/mcp';
 import {
-  buildIndex,
+  ensureUnifiedIndex,
   getDocument,
   invalidateIndex,
   listDocuments,
+  removeCachedDocument,
 } from '@/lib/ai/knowledge/documents/service';
-import type { DocumentCategory, DocumentListItem, DocumentSection, DocumentMetadata } from '@/lib/ai/knowledge/documents/types';
+import { deleteKnowledgeDocumentFromDb } from '@/lib/ai/knowledge/documents/db-store';
+import type {
+  DocumentCategory,
+  DocumentIndexMode,
+  DocumentIngestionStatus,
+  DocumentListItem,
+  DocumentMetadata,
+  DocumentSection,
+  DocumentSourceType,
+} from '@/lib/ai/knowledge/documents/types';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -149,10 +176,29 @@ export interface SafeMCPServerView {
   idleTimeoutMs: number;
   callTimeoutMs: number;
   runtimeStatus: MCPConnectionStatus | 'not-initialized';
+  runtimeError?: string | null;
   discoveredTools: DiscoveredToolCacheEntry[];
   lastTestedAt?: string | null;
   lastTestStatus?: 'success' | 'error' | null;
   lastTestError?: string | null;
+}
+
+export interface SafeSkillView {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  source: 'builtin' | 'custom';
+  triggerKeywords: string[];
+  relevantContextTypes: SkillContextType[];
+  requiredTools: string[];
+  systemPromptAddition: string;
+  workflowCount: number;
+}
+
+export interface SafeReadToolOption {
+  name: string;
+  description: string;
 }
 
 export interface CopilotSettingsView {
@@ -177,6 +223,8 @@ export interface CopilotSettingsView {
     documents: DocumentListItem[];
     autoIndexOnStartup: boolean;
   };
+  skills: SafeSkillView[];
+  availableReadTools: SafeReadToolOption[];
 }
 
 export interface KBDocumentDetailView {
@@ -184,6 +232,17 @@ export interface KBDocumentDetailView {
   metadata: DocumentMetadata;
   sections: DocumentSection[];
   rawContent: string;
+  sourceType?: DocumentSourceType;
+  storageBackend?: 'filesystem' | 'database';
+  manufacturer?: string | null;
+  modelNumber?: string | null;
+  pageCount?: number | null;
+  indexMode?: DocumentIndexMode;
+  ingestionStatus?: DocumentIngestionStatus;
+  ingestionWarning?: string | null;
+  hasDownloadableFile?: boolean;
+  fileName?: string | null;
+  fileSizeBytes?: number | null;
 }
 
 export interface AIAuditEventView {
@@ -466,12 +525,13 @@ export async function getCopilotSettings(): Promise<
         maxConcurrency:
           envCfg?.maxConcurrency ?? dbRow?.maxConcurrency ?? jsonCfg?.maxConcurrency ?? 3,
         connectTimeoutMs:
-          envCfg?.connectTimeoutMs ?? dbRow?.connectTimeoutMs ?? jsonCfg?.connectTimeoutMs ?? 10000,
+          envCfg?.connectTimeoutMs ?? dbRow?.connectTimeoutMs ?? jsonCfg?.connectTimeoutMs ?? 45000,
         idleTimeoutMs:
           envCfg?.idleTimeoutMs ?? dbRow?.idleTimeoutMs ?? jsonCfg?.idleTimeoutMs ?? 300000,
         callTimeoutMs:
           envCfg?.callTimeoutMs ?? dbRow?.callTimeoutMs ?? jsonCfg?.callTimeoutMs ?? 30000,
         runtimeStatus: runtime?.status ?? 'not-initialized',
+        runtimeError: runtime?.lastError ?? null,
         discoveredTools,
         lastTestedAt: dbRow?.lastTestedAt ? dbRow.lastTestedAt.toISOString() : null,
         lastTestStatus: (dbRow?.lastTestStatus as 'success' | 'error' | null) ?? null,
@@ -479,13 +539,39 @@ export async function getCopilotSettings(): Promise<
       });
     }
 
-    // Knowledge base summary
+    // Knowledge base summary (unified disk markdown + PostgreSQL PDF manuals)
+    await ensureUnifiedIndex();
     const docs = listDocuments();
     const totalSections = docs.reduce((sum, d) => sum + d.sectionCount, 0);
     const totalWords = docs.reduce((sum, d) => sum + d.totalWords, 0);
     const kbConfig = (configRow?.knowledgeBaseConfig || {
       autoIndexOnStartup: true,
     }) as StoredKnowledgeBaseConfig;
+
+    // Agent skills summary (built-in workflows + DB-persisted custom skills & overrides)
+    await hydrateRuntimeSkills();
+    const skills: SafeSkillView[] = getAllSkills()
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        enabled: s.enabled !== false,
+        source: (s.source ?? (isBuiltinSkill(s.id) ? 'builtin' : 'custom')) as 'builtin' | 'custom',
+        triggerKeywords: s.triggerKeywords,
+        relevantContextTypes: s.relevantContextTypes,
+        requiredTools: s.requiredTools,
+        systemPromptAddition: s.systemPromptAddition,
+        workflowCount: s.workflow?.length ?? 0,
+      }))
+      .sort((a, b) => {
+        if (a.source !== b.source) return a.source === 'builtin' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+    const availableReadTools: SafeReadToolOption[] = getReadTools()
+      .filter((t) => !t.name.startsWith('mcp.'))
+      .map((t) => ({ name: t.name, description: t.description }))
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     return {
       success: true,
@@ -511,6 +597,8 @@ export async function getCopilotSettings(): Promise<
           documents: docs,
           autoIndexOnStartup: kbConfig.autoIndexOnStartup ?? true,
         },
+        skills,
+        availableReadTools,
       },
     };
   } catch (error: unknown) {
@@ -1221,6 +1309,7 @@ export async function testMCPServer(
     }
 
     if (result.success) {
+      await reloadMCPServersFromDB();
       return {
         success: true as const,
         latencyMs: result.latencyMs,
@@ -1313,6 +1402,7 @@ export async function getKnowledgeBaseDocumentDetail(
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid document ID' };
   }
 
+  await ensureUnifiedIndex();
   const doc = getDocument(parsed.data);
   if (!doc) {
     return { success: false, error: 'Document not found in knowledge base index' };
@@ -1325,6 +1415,17 @@ export async function getKnowledgeBaseDocumentDetail(
       metadata: doc.metadata,
       sections: doc.sections,
       rawContent: doc.rawContent,
+      sourceType: doc.sourceType ?? 'markdown',
+      storageBackend: doc.storageBackend ?? 'filesystem',
+      manufacturer: doc.manufacturer ?? null,
+      modelNumber: doc.modelNumber ?? null,
+      pageCount: doc.pageCount ?? null,
+      indexMode: doc.indexMode ?? 'markdown_headings',
+      ingestionStatus: doc.ingestionStatus ?? 'ready',
+      ingestionWarning: doc.ingestionWarning ?? null,
+      hasDownloadableFile: doc.hasDownloadableFile ?? false,
+      fileName: doc.fileName ?? null,
+      fileSizeBytes: doc.fileSizeBytes ?? null,
     },
   };
 }
@@ -1378,7 +1479,7 @@ export async function saveKnowledgeBaseDocument(
     writeFileSync(targetFile, markdown, 'utf8');
 
     invalidateIndex();
-    buildIndex();
+    await ensureUnifiedIndex(true);
     const docs = listDocuments();
     const docId = `${subdir}/${fileName}`;
 
@@ -1415,6 +1516,32 @@ export async function deleteKnowledgeBaseDocument(documentId: string) {
   }
 
   const docId = parsed.data;
+  if (docId.startsWith('db:')) {
+    try {
+      const deleted = await deleteKnowledgeDocumentFromDb(docId);
+      if (!deleted.deleted) {
+        return { success: false as const, error: 'Document not found in database' };
+      }
+      removeCachedDocument(docId);
+      const docs = listDocuments();
+
+      await createAuditLog({
+        actionType: 'DEACTIVATE',
+        entityType: 'ai_knowledge_document',
+        entityId: docId,
+        actorUserId: actor.id,
+        organizationId: actor.organizationId,
+        previousState: { documentId: docId, title: deleted.title },
+        newState: null,
+        changeReason: `Deleted knowledge base document "${deleted.title || docId}"`,
+      });
+
+      return { success: true as const, documents: docs };
+    } catch (error: unknown) {
+      return { success: false as const, error: (error instanceof Error ? error.message : '') || 'Failed to delete database knowledge document' };
+    }
+  }
+
   if (basename(docId).toLowerCase() === 'readme.md') {
     return { success: false as const, error: 'README.md is protected and cannot be deleted' };
   }
@@ -1433,7 +1560,7 @@ export async function deleteKnowledgeBaseDocument(documentId: string) {
   try {
     unlinkSync(targetFile);
     invalidateIndex();
-    buildIndex();
+    await ensureUnifiedIndex(true);
     const docs = listDocuments();
 
     await createAuditLog({
@@ -1458,7 +1585,7 @@ export async function reindexKnowledgeBase() {
 
   try {
     invalidateIndex();
-    buildIndex();
+    await ensureUnifiedIndex(true);
     const docs = listDocuments();
     const totalSections = docs.reduce((sum, d) => sum + d.sectionCount, 0);
     const totalWords = docs.reduce((sum, d) => sum + d.totalWords, 0);
@@ -1606,5 +1733,257 @@ export async function toggleCopilotFeatureFlag(enabled: boolean) {
     return { success: true as const, copilotEnabled: enabled };
   } catch (error: unknown) {
     return { success: false as const, error: (error instanceof Error ? error.message : '') || 'Failed to toggle Copilot feature' };
+  }
+}
+
+// ── 7. Agent Skills Manager & AI Skill Creator (SYS_ADMIN Write) ──────────────
+
+function mapSkillToSafeView(s: SkillDefinition): SafeSkillView {
+  return {
+    id: s.id,
+    name: s.name,
+    description: s.description,
+    enabled: s.enabled !== false,
+    source: (s.source ?? (isBuiltinSkill(s.id) ? 'builtin' : 'custom')) as 'builtin' | 'custom',
+    triggerKeywords: s.triggerKeywords,
+    relevantContextTypes: s.relevantContextTypes,
+    requiredTools: s.requiredTools,
+    systemPromptAddition: s.systemPromptAddition,
+    workflowCount: s.workflow?.length ?? 0,
+  };
+}
+
+export async function saveCopilotSkill(input: z.input<typeof skillUpsertSchema>) {
+  const actor = await requireRole('SYS_ADMIN');
+
+  const parsed = skillUpsertSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid skill fields' };
+  }
+
+  try {
+    await hydrateRuntimeSkills();
+    const d = parsed.data;
+    const saved = await upsertSkillInDb({
+      skillId: d.skillId,
+      name: d.name,
+      description: d.description,
+      enabled: d.enabled,
+      triggerKeywords: d.triggerKeywords,
+      relevantContextTypes: d.relevantContextTypes,
+      requiredTools: filterSafeSkillTools(d.requiredTools),
+      systemPromptAddition: d.systemPromptAddition,
+      actorUserId: actor.id,
+    });
+
+    await createAuditLog({
+      actionType: 'UPDATE',
+      entityType: 'ai_copilot_skill',
+      entityId: saved.id,
+      actorUserId: actor.id,
+      organizationId: actor.organizationId,
+      newState: {
+        name: saved.name,
+        enabled: saved.enabled,
+        triggerKeywords: saved.triggerKeywords,
+        requiredTools: saved.requiredTools,
+      },
+      changeReason: `Saved Copilot skill "${saved.name}" (${saved.id})`,
+    });
+
+    return {
+      success: true as const,
+      skill: mapSkillToSafeView(saved),
+    };
+  } catch (error: unknown) {
+    return { success: false as const, error: (error instanceof Error ? error.message : '') || 'Failed to save skill' };
+  }
+}
+
+export async function toggleCopilotSkill(input: z.input<typeof skillToggleSchema>) {
+  const actor = await requireRole('SYS_ADMIN');
+
+  const parsed = skillToggleSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false as const, error: 'Invalid skill toggle request' };
+  }
+
+  try {
+    await hydrateRuntimeSkills();
+    const updated = await toggleSkillInDb(parsed.data.skillId, parsed.data.enabled, actor.id);
+
+    await createAuditLog({
+      actionType: 'POLICY_CHANGE',
+      entityType: 'ai_copilot_skill',
+      entityId: updated.id,
+      actorUserId: actor.id,
+      organizationId: actor.organizationId,
+      newState: { enabled: updated.enabled },
+      changeReason: `${updated.enabled ? 'Enabled' : 'Disabled'} Copilot skill "${updated.name}"`,
+    });
+
+    return {
+      success: true as const,
+      skill: mapSkillToSafeView(updated),
+    };
+  } catch (error: unknown) {
+    return { success: false as const, error: (error instanceof Error ? error.message : '') || 'Failed to update skill status' };
+  }
+}
+
+export async function deleteCopilotSkill(skillId: string) {
+  const actor = await requireRole('SYS_ADMIN');
+
+  const parsed = skillIdSchema.safeParse(skillId);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.issues[0]?.message || 'Invalid skill ID' };
+  }
+
+  try {
+    await hydrateRuntimeSkills();
+    const res = await deleteSkillFromDb(parsed.data);
+    if (!res.deleted) {
+      return { success: false as const, error: 'Built-in skills cannot be deleted permanently — disable them instead.' };
+    }
+
+    await createAuditLog({
+      actionType: 'DEACTIVATE',
+      entityType: 'ai_copilot_skill',
+      entityId: parsed.data,
+      actorUserId: actor.id,
+      organizationId: actor.organizationId,
+      changeReason: res.resetToDefault
+        ? `Reset built-in skill "${parsed.data}" back to code default`
+        : `Deleted custom Copilot skill "${parsed.data}"`,
+    });
+
+    return { success: true as const, resetToDefault: Boolean(res.resetToDefault) };
+  } catch (error: unknown) {
+    return { success: false as const, error: (error instanceof Error ? error.message : '') || 'Failed to delete skill' };
+  }
+}
+
+export async function generateSkillDraftAction(input: z.input<typeof skillAiDraftSchema>) {
+  await requireRole('SYS_ADMIN');
+
+  const parsed = skillAiDraftSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.issues[0]?.message || 'Please describe the skill goal' };
+  }
+
+  const { goal, targetContext } = parsed.data;
+  const readTools = getReadTools()
+    .filter((t) => !t.name.startsWith('mcp.'))
+    .map((t) => `- ${t.name}: ${t.description}`)
+    .join('\n');
+
+  const fallbackDraft = (): z.infer<typeof skillUpsertSchema> => {
+    const cleanTitle = goal.replace(/^(create|make|add|build)\s+(a\s+)?(skill\s+(for|about)\s+)?/i, '').trim();
+    const name = cleanTitle.slice(0, 60).replace(/^[a-z]/, (c) => c.toUpperCase()) || 'Custom Biomedical Skill';
+    const skillId = slugifySkillId(name);
+    const words = cleanTitle
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length >= 4)
+      .slice(0, 6);
+    const triggerKeywords = words.length > 0 ? words : [skillId];
+    return {
+      skillId,
+      name,
+      description: `Guided biomedical engineering workflow for: ${goal.slice(0, 180)}`,
+      enabled: true,
+      triggerKeywords,
+      relevantContextTypes: targetContext ? [targetContext] : ['device', 'maintenance_task'],
+      requiredTools: ['device.search', 'maintenance.search', 'document.search'],
+      systemPromptAddition: [
+        `## ${name} Skill`,
+        '',
+        `You are assisting a biomedical engineer with: ${goal}.`,
+        '',
+        '### Workflow Steps:',
+        '1. Identify the target equipment, context, and department scope.',
+        '2. Check device records (`device.search` / `device.history`) and maintenance history (`maintenance.search`).',
+        '3. Search uploaded manuals and SOPs (`document.search` / `document.get`) for exact tolerances, limits, and safety warnings.',
+        '4. Present clear, evidence-backed steps citing BEMMS records and manual page numbers.',
+        '',
+        '### Safety Guardrails:',
+        '- Distinguish clearly between verified BEMMS/manual facts and recommendations.',
+        '- Never fabricate calibration tolerances, compliance limits, or test measurements.',
+      ].join('\n'),
+    };
+  };
+
+  try {
+    await hydrateRuntimeAIConfig();
+    const routed = resolveProviderForMessage({
+      message: `Design a biomedical skill: ${goal}`,
+    });
+
+    if (!routed?.provider) {
+      return {
+        success: true as const,
+        draft: fallbackDraft(),
+        generatedWithAI: false,
+      };
+    }
+
+    const res = await routed.provider.generate({
+      model: routed.modelId,
+      temperature: 0.2,
+      maxTokens: 1200,
+      systemPrompt:
+        'You are the BEMMS AI Skill Creator. Design a safe, declarative biomedical engineering skill.\n' +
+        `Available read-only BEMMS tools:\n${readTools}\n\n` +
+        'Return ONLY valid JSON matching:\n' +
+        '{"skillId":"lowercase-slug","name":"Title","description":"1 sentence","triggerKeywords":["kw1","kw2"],"relevantContextTypes":["device","maintenance_task"],"requiredTools":["device.search","document.search"],"systemPromptAddition":"## Title\\n..."}',
+      messages: [
+        {
+          role: 'user',
+          content: `Create a BEMMS Agent Skill for: ${goal}${targetContext ? `\nPrimary page context: ${targetContext}` : ''}`,
+        },
+      ],
+    });
+
+    const cleaned = res.content.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const candidate = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+      const validated = skillUpsertSchema.safeParse({
+        skillId: slugifySkillId(String(candidate.skillId || candidate.name || 'custom-skill')),
+        name: candidate.name,
+        description: candidate.description,
+        enabled: true,
+        triggerKeywords: Array.isArray(candidate.triggerKeywords) ? candidate.triggerKeywords : [],
+        relevantContextTypes: Array.isArray(candidate.relevantContextTypes)
+          ? candidate.relevantContextTypes
+          : targetContext
+            ? [targetContext]
+            : ['device', 'general'],
+        requiredTools: filterSafeSkillTools(
+          Array.isArray(candidate.requiredTools) ? candidate.requiredTools.map(String) : [],
+        ),
+        systemPromptAddition: candidate.systemPromptAddition,
+      });
+
+      if (validated.success) {
+        return {
+          success: true as const,
+          draft: validated.data,
+          generatedWithAI: true,
+        };
+      }
+    }
+
+    return {
+      success: true as const,
+      draft: fallbackDraft(),
+      generatedWithAI: false,
+    };
+  } catch {
+    return {
+      success: true as const,
+      draft: fallbackDraft(),
+      generatedWithAI: false,
+    };
   }
 }

@@ -119,6 +119,7 @@ export function MCPServerManager({
   const [newCustomEnvKey, setNewCustomEnvKey] = useState('');
   const [newCustomEnvVal, setNewCustomEnvVal] = useState('');
   const [editMaxConc, setEditMaxConc] = useState(3);
+  const [editConnectTimeout, setEditConnectTimeout] = useState(45000);
   const [editCallTimeout, setEditCallTimeout] = useState(30000);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -202,7 +203,7 @@ export function MCPServerManager({
         approvalRequired: preset.defaultApprovalRequired,
         blockedTools: [],
         maxConcurrency: 3,
-        connectTimeoutMs: 10000,
+        connectTimeoutMs: addTransport === 'stdio' ? 45000 : 20000,
         callTimeoutMs: 30000,
         idleTimeoutMs: 300000,
       });
@@ -300,6 +301,7 @@ export function MCPServerManager({
     setNewCustomEnvKey('');
     setNewCustomEnvVal('');
     setEditMaxConc(srv.maxConcurrency);
+    setEditConnectTimeout(srv.connectTimeoutMs || 45000);
     setEditCallTimeout(srv.callTimeoutMs);
     setApprovalSet(new Set(srv.approvalRequired));
     setBlockedSet(new Set(srv.blockedTools));
@@ -350,7 +352,7 @@ export function MCPServerManager({
         approvalRequired: Array.from(approvalSet),
         blockedTools: Array.from(blockedSet),
         maxConcurrency: editMaxConc,
-        connectTimeoutMs: activeServer.connectTimeoutMs,
+        connectTimeoutMs: editConnectTimeout,
         callTimeoutMs: editCallTimeout,
         idleTimeoutMs: activeServer.idleTimeoutMs,
       });
@@ -616,9 +618,15 @@ export function MCPServerManager({
                     ) : null}
                   </div>
 
-                  {srv.lastTestStatus === 'error' && srv.lastTestError && (
-                    <p className="text-destructive text-[11px] truncate" title={srv.lastTestError}>
-                      {srv.lastTestError}
+                  {(srv.lastTestError || srv.runtimeError) &&
+                    (srv.lastTestStatus === 'error' ||
+                      srv.runtimeStatus === 'error' ||
+                      srv.runtimeStatus === 'cooldown') && (
+                    <p
+                      className="text-destructive text-[11px] line-clamp-2"
+                      title={srv.lastTestError || srv.runtimeError || undefined}
+                    >
+                      {srv.lastTestError || srv.runtimeError}
                     </p>
                   )}
 
@@ -1297,7 +1305,7 @@ export function MCPServerManager({
                     )}
 
                     {/* Limits */}
-                    <div className="grid grid-cols-2 gap-3 pt-2 border-t">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t">
                       <div className="space-y-1.5">
                         <Label className="text-xs">
                           {isArabic ? 'الحد الأقصى للتزامن' : 'Max Concurrency'}
@@ -1309,6 +1317,22 @@ export function MCPServerManager({
                           disabled={activeServer.readOnly}
                           value={editMaxConc}
                           onChange={(e) => setEditMaxConc(parseInt(e.target.value, 10) || 3)}
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">
+                          {isArabic ? 'مهلة الاتصال (ms)' : 'Connect Timeout (ms)'}
+                        </Label>
+                        <Input
+                          type="number"
+                          min={1000}
+                          max={120000}
+                          disabled={activeServer.readOnly}
+                          value={editConnectTimeout}
+                          onChange={(e) =>
+                            setEditConnectTimeout(parseInt(e.target.value, 10) || 45000)
+                          }
                           className="h-8 text-xs"
                         />
                       </div>

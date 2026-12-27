@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   // Standalone output enabled in Docker / production environments (avoids Windows symlink EPERM)
   output: process.env.BUILD_STANDALONE === "true" ? "standalone" : undefined,
   poweredByHeader: false,
-  serverExternalPackages: ["pg", "xlsx", "@modelcontextprotocol/sdk"],
+  serverExternalPackages: ["pg", "xlsx", "@modelcontextprotocol/sdk", "unpdf"],
   // ESLint is handled separately by `tsc --noEmit` in CI; skip during `next build`
   eslint: {
     ignoreDuringBuilds: true,

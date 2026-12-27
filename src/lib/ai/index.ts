@@ -31,8 +31,11 @@ export {
   searchDocuments,
   getDocument,
   getDocumentSection,
+  getDocumentNode,
+  getDocumentTreeOutline,
   listDocuments,
   getDocumentCount,
+  ensureUnifiedIndex as ensureUnifiedDocumentIndex,
   buildIndex as buildDocumentIndex,
   invalidateIndex as invalidateDocumentIndex,
 } from './knowledge/documents/service';
@@ -41,6 +44,10 @@ export type {
   DocumentMetadata,
   DocumentCategory,
   DocumentSection,
+  DocumentTreeOutlineItem,
+  DocumentSourceType,
+  DocumentIndexMode,
+  DocumentIngestionStatus,
   DocumentSearchParams,
   DocumentSearchResult,
   DocumentSearchMatch,
@@ -177,7 +184,11 @@ import './tools/device/search';
 import './tools/device/history';
 import './tools/maintenance/search';
 import './tools/maintenance/overdue';
+import './tools/maintenance/records';
+import './tools/engineer/list';
+import './tools/engineer/activity';
 import './tools/ticket/search';
+import './tools/ticket/stats';
 import './tools/department/list';
 import './tools/document/search';
 import './tools/document/get';
@@ -187,6 +198,7 @@ import './tools/document/list';
 import './tools/maintenance/propose-create';
 import './tools/maintenance/propose-assign';
 import './tools/ticket/propose-create';
+import './tools/skill/propose-create';
 
 // Register built-in skills (side-effect imports)
 import './skills/preventive-maintenance/workflow';

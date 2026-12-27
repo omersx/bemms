@@ -11,7 +11,7 @@
 
 import { z } from 'zod';
 import { registerTool } from '../registry';
-import { searchDocuments } from '../../knowledge/documents/service';
+import { ensureUnifiedIndex, searchDocuments } from '../../knowledge/documents/service';
 import type { ToolDefinition, ToolResult } from '../types';
 import type { DocumentSearchResult } from '../../knowledge/documents/types';
 
@@ -42,28 +42,28 @@ type DocumentSearchInput = z.infer<typeof inputSchema>;
 const documentSearchTool: ToolDefinition<DocumentSearchInput, DocumentSearchResult> = {
   name: 'document.search',
   description:
-    'Search the local knowledge base of biomedical engineering documents, including manufacturer manuals, ' +
-    'SOPs, troubleshooting guides, and training materials. Returns relevant document sections with citations. ' +
-    'Use this to find procedures, protocols, troubleshooting steps, and reference information.',
+    'Search the local knowledge base of biomedical engineering documents (PDF manufacturer manuals, ' +
+    'SOPs, troubleshooting guides, and training materials). Returns ranked sections with nodeId, ' +
+    'pageStart/pageEnd, summary, and citations. Follow up with document.get for full tree outlines or node text.',
   category: 'read',
   inputSchema,
   requiresApproval: false,
 
-  async execute(input, _actor): Promise<ToolResult<DocumentSearchResult>> {
+  async execute(input, actor): Promise<ToolResult<DocumentSearchResult>> {
     try {
+      await ensureUnifiedIndex();
       const result = searchDocuments({
         text: input.text,
         category: input.category,
         equipmentType: input.equipmentType,
         limit: input.limit,
+        organizationId: actor.organizationId ?? undefined,
       });
 
       return {
         success: true,
         data: result,
-        // Knowledge base docs don't have database record IDs,
-        // but we track document IDs for citation purposes
-        sourceRecordIds: result.results.map((r) => `doc:${r.documentId}`),
+        sourceRecordIds: result.results.map((r) => `doc:${r.documentId}${r.nodeId ? `#${r.nodeId}` : ''}`),
       };
     } catch (error: any) {
       return {

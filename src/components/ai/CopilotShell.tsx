@@ -33,6 +33,7 @@ export function CopilotShell({
 }: CopilotShellProps) {
   const pathname = usePathname();
   const context = useMemo(() => resolveContextFromPath(pathname), [pathname]);
+  const isFullPageCopilot = pathname === '/copilot' || pathname.startsWith('/copilot/');
 
   if (!enabled) {
     return <>{children}</>;
@@ -45,8 +46,12 @@ export function CopilotShell({
       canConfigure={canConfigure}
     >
       {children}
-      <CopilotToggle />
-      <CopilotPanel />
+      {!isFullPageCopilot && (
+        <>
+          <CopilotToggle />
+          <CopilotPanel />
+        </>
+      )}
     </CopilotProvider>
   );
 }

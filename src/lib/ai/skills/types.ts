@@ -1,16 +1,19 @@
 /**
  * BEMMS AI — Skill System Types
  *
- * Skills are self-contained capability packages that the orchestrator loads
- * on demand based on user intent and page context. Each skill injects
- * domain-specific instructions and tool requirements into the model context.
- *
- * Key design decisions:
- * - Skills are NOT loaded into every prompt — only when activated
- * - Each skill declares which tools it needs
- * - Skill prompts come from SKILL.md files (loaded at registration time)
- * - Workflow steps are optional guidance, not rigid pipelines
+ * Skills are declarative capability packages loaded on demand based on user intent
+ * and page context. Built-in skills live in code and custom/overridden skills are
+ * persisted in PostgreSQL (`ai_copilot_skills`) and importable/exportable as SKILL.md.
  */
+
+export type SkillContextType =
+  | 'device'
+  | 'ticket'
+  | 'maintenance_task'
+  | 'department'
+  | 'general';
+
+export type SkillSource = 'builtin' | 'custom';
 
 // ── Skill definition ──────────────────────────────────────────────────────────
 
@@ -24,11 +27,17 @@ export interface SkillDefinition {
   /** Short description of what this skill does */
   description: string;
 
+  /** Whether this skill is active for runtime matching (default: true) */
+  enabled?: boolean;
+
+  /** Origin of the skill ('builtin' in code vs 'custom' created in admin UI/AI) */
+  source?: SkillSource;
+
   /** Keywords/phrases that trigger this skill when found in user message */
   triggerKeywords: string[];
 
   /** Context types where this skill is especially relevant */
-  relevantContextTypes: Array<'device' | 'ticket' | 'maintenance_task' | 'department' | 'general'>;
+  relevantContextTypes: SkillContextType[];
 
   /** Tool names this skill needs (must be registered in the tool registry) */
   requiredTools: string[];

@@ -43,10 +43,15 @@ const leadAgent: AgentDefinition = {
     // Maintenance
     'maintenance.search',
     'maintenance.overdue',
+    'maintenance.records',
     'maintenance.propose_create',
     'maintenance.propose_assign',
+    // Engineers
+    'engineer.list',
+    'engineer.activity',
     // Tickets
     'ticket.search',
+    'ticket.stats',
     'ticket.propose_create',
     // Departments
     'department.list',

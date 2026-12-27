@@ -68,6 +68,7 @@ import {
   connectServer,
   disconnectServer,
   callMCPTool,
+  resolveFastStdioCommand,
   getMCPStatus,
   isServerConnected,
   getServerTools,
@@ -314,5 +315,17 @@ describe('MCP Client Manager', () => {
     expect(getMCPStatus().find((s) => s.serverId === 'epipe')?.status).toBe('error');
 
     await disconnectServer('epipe');
+  });
+
+  it('resolveFastStdioCommand adds --prefer-offline for uncached npx packages and leaves other commands unchanged', () => {
+    const nonNpx = resolveFastStdioCommand('node', ['server.js']);
+    expect(nonNpx.command).toBe('node');
+    expect(nonNpx.args).toEqual(['server.js']);
+    expect(nonNpx.resolvedFromCache).toBe(false);
+
+    const uncached = resolveFastStdioCommand('npx', ['-y', 'definitely-not-installed-bemms-mcp-pkg-xyz']);
+    expect(uncached.command).toBe('npx');
+    expect(uncached.args[0]).toBe('--prefer-offline');
+    expect(uncached.resolvedFromCache).toBe(false);
   });
 });

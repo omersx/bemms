@@ -51,6 +51,11 @@ import {
   Plug,
   ArrowRight,
   Layers,
+  AlertTriangle,
+  Download,
+  GitBranch,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale } from 'next-intl';
@@ -138,17 +143,22 @@ export function KnowledgeBaseBrowser({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<KBDocumentDetailView | null>(null);
-  const [previewRawMode, setPreviewRawMode] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'tree' | 'sections' | 'raw'>('tree');
 
   // Upload / Create Dialog state
   const [createOpen, setCreateOpen] = useState(false);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [docTitle, setDocTitle] = useState('');
   const [docFilename, setDocFilename] = useState('');
   const [docCategory, setDocCategory] = useState<DocumentCategory>('sop');
   const [docEquipmentTypes, setDocEquipmentTypes] = useState('');
   const [docKeywords, setDocKeywords] = useState('');
+  const [docManufacturer, setDocManufacturer] = useState('');
+  const [docModelNumber, setDocModelNumber] = useState('');
   const [docBody, setDocBody] = useState('');
   const [docOverwrite, setDocOverwrite] = useState(false);
+  const [generateAiSummaries, setGenerateAiSummaries] = useState(true);
+  const [storeBinaryFile, setStoreBinaryFile] = useState(true);
   const [savingDoc, setSavingDoc] = useState(false);
 
   // Delete confirmation state
@@ -163,6 +173,8 @@ export function KnowledgeBaseBrowser({
       return (
         doc.title.toLowerCase().includes(q) ||
         doc.id.toLowerCase().includes(q) ||
+        (doc.manufacturer && doc.manufacturer.toLowerCase().includes(q)) ||
+        (doc.modelNumber && doc.modelNumber.toLowerCase().includes(q)) ||
         doc.equipmentTypes.some((e) => e.toLowerCase().includes(q))
       );
     });
@@ -197,7 +209,7 @@ export function KnowledgeBaseBrowser({
   const handleOpenPreview = async (docId: string) => {
     setPreviewOpen(true);
     setPreviewLoading(true);
-    setPreviewRawMode(false);
+    setPreviewMode('tree');
     try {
       const res = await getKnowledgeBaseDocumentDetail(docId);
       if (res.success) {
@@ -214,19 +226,54 @@ export function KnowledgeBaseBrowser({
     }
   };
 
+  const resetCreateForm = () => {
+    setPdfFile(null);
+    setDocTitle('');
+    setDocFilename('');
+    setDocEquipmentTypes('');
+    setDocKeywords('');
+    setDocManufacturer('');
+    setDocModelNumber('');
+    setDocBody('');
+    setDocOverwrite(false);
+    setGenerateAiSummaries(true);
+    setStoreBinaryFile(true);
+  };
+
   const handleFileUploadSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.md') && !file.name.toLowerCase().endsWith('.markdown')) {
-      toast.error(isArabic ? 'يرجى اختيار ملف بصيغة .md فقط' : 'Please select a .md markdown file');
+
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
+      if (file.size > 25 * 1024 * 1024) {
+        toast.error(isArabic ? 'الحد الأقصى لحجم ملف PDF هو 25 ميجابايت' : 'PDF file exceeds 25 MB limit');
+        return;
+      }
+      const baseSlug = file.name.replace(/\.pdf$/i, '');
+      setPdfFile(file);
+      setDocFilename(slugifyTitle(baseSlug) || 'manual-pdf');
+      if (!docTitle) setDocTitle(baseSlug.replace(/[-_]+/g, ' '));
+      setDocCategory('manufacturer-manual');
+      setDocBody('');
       return;
     }
 
+    if (!lowerName.endsWith('.md') && !lowerName.endsWith('.markdown') && !lowerName.endsWith('.txt')) {
+      toast.error(
+        isArabic
+          ? 'يرجى اختيار ملف بصيغة .pdf أو .md أو .txt'
+          : 'Please select a .pdf, .md, or .txt file',
+      );
+      return;
+    }
+
+    setPdfFile(null);
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
       const parsed = parseClientMarkdownUpload(text);
-      const baseSlug = file.name.replace(/\.(md|markdown)$/i, '');
+      const baseSlug = file.name.replace(/\.(md|markdown|txt)$/i, '');
       setDocFilename(slugifyTitle(baseSlug) || 'uploaded-doc');
       if (parsed.title) setDocTitle(parsed.title);
       else if (!docTitle) setDocTitle(baseSlug.replace(/[-_]/g, ' '));
@@ -244,6 +291,46 @@ export function KnowledgeBaseBrowser({
     setSavingDoc(true);
 
     try {
+      if (pdfFile) {
+        const formData = new FormData();
+        formData.append('file', pdfFile);
+        formData.append('title', docTitle.trim());
+        formData.append('category', docCategory);
+        formData.append('filename', (docFilename.trim() || slugifyTitle(docTitle) || 'manual').replace(/\.pdf$/i, ''));
+        formData.append('equipmentTypes', docEquipmentTypes);
+        formData.append('keywords', docKeywords);
+        if (docManufacturer.trim()) formData.append('manufacturer', docManufacturer.trim());
+        if (docModelNumber.trim()) formData.append('modelNumber', docModelNumber.trim());
+        formData.append('overwrite', String(docOverwrite));
+        formData.append('generateAiSummaries', String(generateAiSummaries));
+        formData.append('storeBinaryFile', String(storeBinaryFile));
+
+        const response = await fetch('/api/ai/knowledge/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const res = await response.json();
+        if (!response.ok || !res.success) {
+          toast.error(res.error || (isArabic ? 'فشل رفع وفهرسة ملف PDF' : 'Failed to upload & index PDF'));
+          return;
+        }
+
+        if (res.ingestionStatus === 'partial_scanned' && res.ingestionWarning) {
+          toast.warning(res.ingestionWarning);
+        } else {
+          toast.success(
+            isArabic
+              ? `تمت فهرسة PDF (${res.pageCount} صفحة، ${res.sectionCount} عقدة)`
+              : `PDF indexed: ${res.pageCount} pages, ${res.sectionCount} tree nodes${res.hasAiSummaries ? ' (AI Tree)' : ''}`,
+          );
+        }
+
+        setCreateOpen(false);
+        resetCreateForm();
+        await onUpdated();
+        return;
+      }
+
       const equipmentTypes = docEquipmentTypes
         .split(',')
         .map((s) => s.trim())
@@ -274,12 +361,7 @@ export function KnowledgeBaseBrowser({
             : `Document "${res.documentId}" saved and indexed`,
         );
         setCreateOpen(false);
-        setDocTitle('');
-        setDocFilename('');
-        setDocEquipmentTypes('');
-        setDocKeywords('');
-        setDocBody('');
-        setDocOverwrite(false);
+        resetCreateForm();
         await onUpdated();
       } else {
         toast.error(res.error);
@@ -327,8 +409,8 @@ export function KnowledgeBaseBrowser({
               </CardTitle>
               <CardDescription>
                 {isArabic
-                  ? 'المستندات مفهرسة محلياً للبحث الدلالي من قِبل المساعد الطبي وتتوفر عبر أدوات المعرفة.'
-                  : 'Markdown SOPs, manufacturer manuals, and troubleshooting guides indexed for the Engineering Copilot.'}
+                  ? 'أدلة PDF للشركات المصنعة ومستندات Markdown مفهرسة هرمياً (PageIndex Tree) مع أرقام الصفحات للمساعد الهندسي.'
+                  : 'PDF manufacturer manuals & Markdown SOPs indexed as hierarchical PageIndex trees with page citations.'}
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -462,11 +544,31 @@ export function KnowledgeBaseBrowser({
                       <Badge variant="outline" className="text-[10px] font-mono">
                         {doc.category}
                       </Badge>
+                      <Badge variant="secondary" className="text-[10px] font-mono uppercase">
+                        {doc.sourceType === 'pdf'
+                          ? `PDF${doc.pageCount ? ` · ${doc.pageCount}p` : ''}`
+                          : 'MD'}
+                      </Badge>
+                      {doc.hasAiSummaries && (
+                        <Badge variant="outline" className="text-[10px] gap-1 border-primary/30 text-primary">
+                          <Sparkles className="h-2.5 w-2.5" />
+                          AI Tree
+                        </Badge>
+                      )}
+                      {doc.ingestionStatus === 'partial_scanned' && (
+                        <Badge variant="destructive" className="text-[10px] gap-1">
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          {isArabic ? 'PDF ممسوح ضوئياً' : 'Scanned PDF'}
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
                       <span className="font-mono text-[11px]">{doc.id}</span>
-                      <span>· {doc.sectionCount} {isArabic ? 'قسم' : 'sections'}</span>
-                      <span>· {doc.totalWords} {isArabic ? 'كلمة' : 'words'}</span>
+                      <span>· {doc.sectionCount} {isArabic ? 'عقدة/قسم' : 'nodes'}</span>
+                      <span>· {doc.totalWords.toLocaleString()} {isArabic ? 'كلمة' : 'words'}</span>
+                      {(doc.manufacturer || doc.modelNumber) && (
+                        <span>· {[doc.manufacturer, doc.modelNumber].filter(Boolean).join(' ')}</span>
+                      )}
                       {doc.lastUpdated && <span>· {doc.lastUpdated}</span>}
                     </div>
                     {doc.equipmentTypes.length > 0 && (
@@ -481,6 +583,19 @@ export function KnowledgeBaseBrowser({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {doc.hasDownloadableFile && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        asChild
+                        title={isArabic ? 'تحميل ملف PDF الأصلي' : 'Download original PDF'}
+                      >
+                        <a href={`/api/ai/knowledge/download?id=${encodeURIComponent(doc.id)}`} target="_blank" rel="noopener noreferrer">
+                          <Download className="h-3.5 w-3.5" />
+                        </a>
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -518,26 +633,44 @@ export function KnowledgeBaseBrowser({
               <span className="truncate">{previewDoc?.metadata.title || 'Document'}</span>
             </SheetTitle>
             <SheetDescription className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="font-mono text-xs">{previewDoc?.id}</span>
+              <span className="font-mono text-xs truncate">{previewDoc?.id}</span>
               {previewDoc && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {previewDoc.hasDownloadableFile && (
+                    <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1" asChild>
+                      <a href={`/api/ai/knowledge/download?id=${encodeURIComponent(previewDoc.id)}`} target="_blank" rel="noopener noreferrer">
+                        <Download className="h-3 w-3" />
+                        PDF
+                      </a>
+                    </Button>
+                  )}
                   <Button
                     type="button"
-                    variant={previewRawMode ? 'outline' : 'secondary'}
+                    variant={previewMode === 'tree' ? 'secondary' : 'outline'}
                     size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => setPreviewRawMode(false)}
+                    className="h-7 text-xs gap-1"
+                    onClick={() => setPreviewMode('tree')}
                   >
-                    {isArabic ? 'الأقسام المفهرسة' : 'Indexed Sections'}
+                    <GitBranch className="h-3 w-3" />
+                    {isArabic ? 'شجرة الفهرس' : 'PageIndex Tree'}
                   </Button>
                   <Button
                     type="button"
-                    variant={previewRawMode ? 'secondary' : 'outline'}
+                    variant={previewMode === 'sections' ? 'secondary' : 'outline'}
                     size="sm"
                     className="h-7 text-xs"
-                    onClick={() => setPreviewRawMode(true)}
+                    onClick={() => setPreviewMode('sections')}
                   >
-                    {isArabic ? 'المصدر Markdown' : 'Raw Markdown'}
+                    {isArabic ? 'الأقسام' : 'Sections'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={previewMode === 'raw' ? 'secondary' : 'outline'}
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setPreviewMode('raw')}
+                  >
+                    {isArabic ? 'النص الخام' : 'Raw'}
                   </Button>
                 </div>
               )}
@@ -551,8 +684,30 @@ export function KnowledgeBaseBrowser({
           ) : previewDoc ? (
             <ScrollArea className="flex-1 pe-3 mt-4">
               <div className="space-y-4 pb-6">
+                {previewDoc.ingestionWarning && (
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <span>{previewDoc.ingestionWarning}</span>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-1.5 text-xs">
                   <Badge>{previewDoc.metadata.category}</Badge>
+                  {previewDoc.sourceType === 'pdf' && (
+                    <Badge variant="secondary">
+                      PDF{previewDoc.pageCount ? ` · ${previewDoc.pageCount} pages` : ''}
+                    </Badge>
+                  )}
+                  {previewDoc.indexMode && (
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {previewDoc.indexMode}
+                    </Badge>
+                  )}
+                  {(previewDoc.manufacturer || previewDoc.modelNumber) && (
+                    <Badge variant="outline">
+                      {[previewDoc.manufacturer, previewDoc.modelNumber].filter(Boolean).join(' · ')}
+                    </Badge>
+                  )}
                   {previewDoc.metadata.author && (
                     <Badge variant="outline">{previewDoc.metadata.author}</Badge>
                   )}
@@ -563,10 +718,52 @@ export function KnowledgeBaseBrowser({
                   ))}
                 </div>
 
-                {previewRawMode ? (
+                {previewMode === 'raw' ? (
                   <pre className="p-4 rounded-lg border bg-muted/40 text-xs font-mono whitespace-pre-wrap break-words leading-relaxed">
                     {previewDoc.rawContent}
                   </pre>
+                ) : previewMode === 'tree' ? (
+                  <div className="space-y-2">
+                    {previewDoc.sections.map((section) => {
+                      const indentPx = Math.max(0, Math.min(4, (section.depth || 1) - 1)) * 16;
+                      const pageBadge = section.pageStart
+                        ? section.pageEnd && section.pageEnd !== section.pageStart
+                          ? `pp. ${section.pageStart}–${section.pageEnd}`
+                          : `p. ${section.pageStart}`
+                        : null;
+                      return (
+                        <div
+                          key={`${section.index}-${section.nodeId || ''}`}
+                          style={{ marginInlineStart: `${indentPx}px` }}
+                          className="rounded-lg border p-3 bg-card space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                                {section.nodeId || String(section.index + 1).padStart(4, '0')}
+                              </span>
+                              <span className="font-medium text-sm truncate">{section.heading}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {pageBadge && (
+                                <Badge variant="secondary" className="text-[10px] font-mono">
+                                  {pageBadge}
+                                </Badge>
+                              )}
+                              <span className="text-[11px] text-muted-foreground">
+                                {section.wordCount} {isArabic ? 'كلمة' : 'words'}
+                              </span>
+                            </div>
+                          </div>
+                          {section.summary && (
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                              {section.summary}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="space-y-4">
                     {previewDoc.sections.map((section) => (
@@ -576,9 +773,18 @@ export function KnowledgeBaseBrowser({
                             <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
                             <span>{section.headingPath}</span>
                           </h4>
-                          <span className="text-[11px] text-muted-foreground shrink-0">
-                            {section.wordCount} {isArabic ? 'كلمة' : 'words'}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {section.pageStart && (
+                              <Badge variant="secondary" className="text-[10px] font-mono">
+                                {section.pageEnd && section.pageEnd !== section.pageStart
+                                  ? `pp. ${section.pageStart}–${section.pageEnd}`
+                                  : `p. ${section.pageStart}`}
+                              </Badge>
+                            )}
+                            <span className="text-[11px] text-muted-foreground">
+                              {section.wordCount} {isArabic ? 'كلمة' : 'words'}
+                            </span>
+                          </div>
                         </div>
                         <div className="text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed">
                           {section.content || '—'}
@@ -603,23 +809,42 @@ export function KnowledgeBaseBrowser({
             </DialogTitle>
             <DialogDescription>
               {isArabic
-                ? 'ارفع ملف Markdown (.md) أو اكتب مستنداً جديداً ليتم حفظه وفهرسته تلقائياً في قاعدة المعرفة.'
-                : 'Import a .md file or author a new SOP/manual. It will be saved to knowledge-base/ and indexed immediately.'}
+                ? 'ارفع دليل جهاز بصيغة PDF (حتى 25 ميجابايت) أو ملف Markdown/نص ليتم استخراج الصفحات وبناء شجرة الفهرسة الهرمية تلقائياً.'
+                : 'Upload a device manual (.pdf, up to 25 MB) or import/write a .md guide. PDFs are parsed by page into a PageIndex tree.'}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreateDocument} className="space-y-4">
-            {/* Optional File Picker */}
-            <div className="rounded-lg border border-dashed p-3 bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">
-                {isArabic ? 'استيراد من ملف .md محلي (اختياري):' : 'Import from local .md file (optional):'}
-              </span>
-              <Input
-                type="file"
-                accept=".md,.markdown"
-                onChange={handleFileUploadSelect}
-                className="h-8 text-xs sm:w-64"
-              />
+            {/* File Picker */}
+            <div className="rounded-lg border border-dashed p-3 bg-muted/20 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {isArabic ? 'استيراد ملف PDF أو Markdown (.pdf, .md, .txt):' : 'Import local .pdf, .md, or .txt file:'}
+                </span>
+                <Input
+                  type="file"
+                  accept=".pdf,.md,.markdown,.txt"
+                  onChange={handleFileUploadSelect}
+                  className="h-8 text-xs sm:w-64"
+                />
+              </div>
+              {pdfFile && (
+                <div className="flex items-center justify-between rounded-md border bg-background px-2.5 py-1.5 text-xs">
+                  <span className="font-mono truncate">
+                    PDF: {pdfFile.name} ({(pdfFile.size / (1024 * 1024)).toFixed(2)} MB)
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5"
+                    onClick={() => setPdfFile(null)}
+                    title="Clear PDF"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -659,7 +884,11 @@ export function KnowledgeBaseBrowser({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="kb-filename">{isArabic ? 'اسم الملف (slug.md)' : 'Filename Slug'}</Label>
+                <Label htmlFor="kb-filename">
+                  {pdfFile
+                    ? isArabic ? 'معرف المستند (slug)' : 'Document Slug'
+                    : isArabic ? 'اسم الملف (slug.md)' : 'Filename Slug'}
+                </Label>
                 <Input
                   id="kb-filename"
                   value={docFilename}
@@ -680,6 +909,33 @@ export function KnowledgeBaseBrowser({
                   placeholder="Ventilator, ICU Monitor"
                 />
               </div>
+
+              {pdfFile && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="kb-manufacturer">
+                      {isArabic ? 'الشركة المصنعة (اختياري)' : 'Manufacturer (optional)'}
+                    </Label>
+                    <Input
+                      id="kb-manufacturer"
+                      value={docManufacturer}
+                      onChange={(e) => setDocManufacturer(e.target.value)}
+                      placeholder="Philips, GE, Mindray..."
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="kb-model">
+                      {isArabic ? 'رقم الموديل (اختياري)' : 'Model Number (optional)'}
+                    </Label>
+                    <Input
+                      id="kb-model"
+                      value={docModelNumber}
+                      onChange={(e) => setDocModelNumber(e.target.value)}
+                      placeholder="IntelliVue MX500"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -694,18 +950,47 @@ export function KnowledgeBaseBrowser({
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="kb-body">{isArabic ? 'محتوى Markdown' : 'Markdown Content'}</Label>
-              <Textarea
-                id="kb-body"
-                required
-                rows={8}
-                value={docBody}
-                onChange={(e) => setDocBody(e.target.value)}
-                placeholder={'## Overview\n\nEnter step-by-step biomedical procedure or troubleshooting notes...'}
-                className="font-mono text-xs"
-              />
-            </div>
+            {pdfFile ? (
+              <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                <div className="flex items-center space-x-2 rtl:space-x-reverse">
+                  <Checkbox
+                    id="kb-ai-summaries"
+                    checked={generateAiSummaries}
+                    onCheckedChange={(val) => setGenerateAiSummaries(Boolean(val))}
+                  />
+                  <Label htmlFor="kb-ai-summaries" className="text-xs font-normal cursor-pointer">
+                    {isArabic
+                      ? 'توليد ملخصات ذكية لعقد الفهرس عند توفر مزود ذكاء اصطناعي (PageIndex AI Tree)'
+                      : 'Generate concise AI node summaries when a model provider is connected (PageIndex AI Tree)'}
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2 rtl:space-x-reverse">
+                  <Checkbox
+                    id="kb-store-binary"
+                    checked={storeBinaryFile}
+                    onCheckedChange={(val) => setStoreBinaryFile(Boolean(val))}
+                  />
+                  <Label htmlFor="kb-store-binary" className="text-xs font-normal cursor-pointer">
+                    {isArabic
+                      ? 'الاحتفاظ بملف PDF الأصلي للتحميل المباشر'
+                      : 'Keep original PDF binary for authenticated download'}
+                  </Label>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="kb-body">{isArabic ? 'محتوى Markdown' : 'Markdown Content'}</Label>
+                <Textarea
+                  id="kb-body"
+                  required={!pdfFile}
+                  rows={8}
+                  value={docBody}
+                  onChange={(e) => setDocBody(e.target.value)}
+                  placeholder={'## Overview\n\nEnter step-by-step biomedical procedure or troubleshooting notes...'}
+                  className="font-mono text-xs"
+                />
+              </div>
+            )}
 
             <div className="flex items-center space-x-2 rtl:space-x-reverse">
               <Checkbox
