@@ -11,18 +11,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useLocale } from 'next-intl';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Bot,
+  Home,
+  LayoutGrid,
   Menu,
   Monitor,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
   Sparkles,
   SquarePen,
   TicketCheck,
@@ -56,8 +59,21 @@ export function CopilotWorkspace() {
     pageContext,
   } = useCopilot();
 
+  const router = useRouter();
   const locale = useLocale();
   const isRtl = locale === 'ar';
+
+  const handleExit = useCallback(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.history.length > 1 &&
+      document.referrer.startsWith(window.location.origin)
+    ) {
+      router.back();
+    } else {
+      router.push('/dashboard');
+    }
+  }, [router]);
 
   const [railOpen, setRailOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
@@ -92,7 +108,7 @@ export function CopilotWorkspace() {
   const contextLabel = pageContext?.label || (pageContext?.type && pageContext.type !== 'general' ? pageContext.type : null);
 
   return (
-    <div className="-m-3 sm:-m-4 md:-m-6 -mb-24 md:-mb-6 h-[calc(100dvh-4rem)] flex overflow-hidden bg-background">
+    <div className="h-full w-full flex overflow-hidden bg-background">
       {/* Desktop collapsible session rail */}
       <aside
         className={cn(
@@ -123,24 +139,55 @@ export function CopilotWorkspace() {
           <div className="flex-1 min-h-0">
             <CopilotHistoryRail onAction={() => setMobileHistoryOpen(false)} />
           </div>
+          <div className="shrink-0 border-t border-border bg-card/60 p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] grid grid-cols-2 gap-2">
+            <Link
+              href="/dashboard"
+              onClick={() => setMobileHistoryOpen(false)}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background/80 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-[40px]"
+            >
+              <Home className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Dashboard</span>
+            </Link>
+            <Link
+              href="/more"
+              onClick={() => setMobileHistoryOpen(false)}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background/80 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-[40px]"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>All Menus</span>
+            </Link>
+          </div>
         </SheetContent>
       </Sheet>
 
       {/* Main conversation column */}
       <div className="flex min-w-0 flex-1 flex-col h-full">
-        {/* Compact workspace top bar */}
-        <header className="shrink-0 flex h-12 items-center justify-between gap-2 border-b border-border/70 px-2.5 sm:px-4 bg-background/90 backdrop-blur-sm">
-          <div className="flex min-w-0 items-center gap-1.5">
+        {/* Compact workspace top bar (sole header on mobile) */}
+        <header className="shrink-0 flex min-h-14 md:min-h-12 items-center justify-between gap-1.5 border-b border-border/70 px-2 sm:px-4 pt-[env(safe-area-inset-top)] bg-background/95 backdrop-blur-sm">
+          <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
+            {/* Mobile back / exit button */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleExit}
+              className="md:hidden h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label="Back to BEMMS"
+              title="Back to BEMMS"
+            >
+              <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+            </Button>
+
             {/* Mobile / Tablet history trigger */}
             <Button
               type="button"
               variant="ghost"
               size="icon"
               onClick={() => setMobileHistoryOpen(true)}
-              className="lg:hidden h-10 w-10 min-h-[40px] min-w-[40px] shrink-0"
+              className="lg:hidden h-11 w-11 md:h-9 md:w-9 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 shrink-0 text-muted-foreground hover:text-foreground"
               aria-label="Open chat history"
             >
-              <Menu className="h-4.5 w-4.5" />
+              <Menu className="h-4 w-4" />
             </Button>
 
             {/* Desktop rail toggle */}
@@ -177,28 +224,13 @@ export function CopilotWorkspace() {
               variant="ghost"
               size="sm"
               onClick={newSession}
-              className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              className="h-11 w-11 sm:h-9 sm:w-auto min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 gap-1.5 px-0 sm:px-2.5 text-xs text-muted-foreground hover:text-foreground"
               title="New chat"
+              aria-label="New chat"
             >
               <SquarePen className="h-4 w-4" />
               <span className="hidden sm:inline">New chat</span>
             </Button>
-
-            {canConfigure && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                asChild
-                className="h-9 w-9 text-muted-foreground hover:text-foreground"
-                title="Copilot settings"
-              >
-                <Link href="/admin/copilot">
-                  <Settings className="h-4 w-4" />
-                  <span className="sr-only">Copilot settings</span>
-                </Link>
-              </Button>
-            )}
           </div>
         </header>
 

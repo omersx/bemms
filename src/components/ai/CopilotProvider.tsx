@@ -379,7 +379,7 @@ export function CopilotProvider({
         if (abortControllerRef.current === abortController) {
           abortControllerRef.current = null;
         }
-        if (resolvedSessionId && !sessionId) {
+        if (resolvedSessionId) {
           refreshSessions();
         }
       }

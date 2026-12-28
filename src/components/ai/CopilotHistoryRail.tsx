@@ -77,7 +77,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search chats..."
-            className="h-8.5 ps-8 pe-7 text-xs bg-background/70 rounded-lg"
+            className="h-9 ps-8 pe-7 text-xs bg-background/70 rounded-lg"
           />
           {query && (
             <button
@@ -123,6 +123,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
                     <button
                       type="button"
                       onClick={() => void handleSelectSession(session.id)}
+                      title={session.title || undefined}
                       className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-start text-sm min-h-[40px]"
                     >
                       <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-65" />
@@ -137,7 +138,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
                         e.stopPropagation();
                         void archiveSessionById(session.id);
                       }}
-                      className="me-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-70 lg:opacity-0 lg:group-hover:opacity-100 hover:bg-background hover:text-foreground transition-opacity"
+                      className="me-1.5 flex lg:hidden lg:group-hover:flex lg:group-focus-within:flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground transition-colors"
                       title="Archive chat"
                       aria-label="Archive chat"
                     >

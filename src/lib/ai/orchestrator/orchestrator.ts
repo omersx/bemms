@@ -62,6 +62,7 @@ import {
   prepareBuiltinReadTools,
   buildBuiltinToolsSystemPromptSection,
 } from './builtin-tools';
+import { loadConversationHistory } from './history';
 import { getLogger } from '@/lib/logger';
 
 const log = getLogger('ai:orchestrator');
@@ -84,6 +85,7 @@ Rules:
 5. Never invent equipment IDs, maintenance records, or failure histories.
 6. Present source record numbers and links for every substantive claim.
 7. When data quality is limited (missing diagnosis, root cause, etc.), note the gaps.
+8. Use prior conversation messages to resolve follow-up references (e.g., "that device", "its tickets", "the same engineer"), but ALWAYS re-query live BEMMS tools for current statuses, counts, or records — never rely solely on earlier messages for live data.
 
 You are an assistant, not a replacement for the engineer's judgment.`;
 
@@ -115,6 +117,24 @@ export async function processCopilotRequest(
 
   const { sessionId, isNew } = await resolveSession(actor, request);
   step({ type: 'session_resolved', sessionId, isNew });
+
+  // ── Step 1b: Load recent prior turns BEFORE storing the new user message ────
+  let conversationHistory: ModelMessage[] = [];
+  if (!isNew) {
+    try {
+      conversationHistory = await loadConversationHistory(sessionId);
+      if (conversationHistory.length > 0) {
+        log.debug('Conversation history loaded', {
+          sessionId,
+          turns: conversationHistory.length,
+        });
+      }
+    } catch (err: unknown) {
+      // Conversation history is non-critical — log and continue without prior turns
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      log.warn('Failed to load conversation history', { error: errorMessage });
+    }
+  }
 
   // ── Step 2: Store the user message ──────────────────────────────────────────
   await storeMessage(sessionId, 'user', request.message);
@@ -189,8 +209,11 @@ export async function processCopilotRequest(
           {
             role: 'system',
             content:
-              'The user sent a brief greeting or conversational check-in. Respond warmly and concisely in the same language as the user as the BEMMS Engineering Copilot, briefly mentioning you can help with biomedical equipment, maintenance records, troubleshooting manuals, and procedures. Do not mention missing search results.',
+              conversationHistory.length > 0
+                ? 'The user sent a brief acknowledgment, thanks, or check-in in an ongoing conversation. Respond warmly and concisely in the same language, staying consistent with the prior messages. Do not invent new database facts.'
+                : 'The user sent a brief greeting or conversational check-in. Respond warmly and concisely in the same language as the user as the BEMMS Engineering Copilot, briefly mentioning you can help with biomedical equipment, maintenance records, troubleshooting manuals, and procedures. Do not mention missing search results.',
           },
+          ...conversationHistory,
           { role: 'user', content: request.message },
         ],
         systemPrompt: SYSTEM_PROMPT,
@@ -358,6 +381,7 @@ export async function processCopilotRequest(
 
         const synthMessages: ModelMessage[] = [
           { role: 'system', content: `## Subagent Results\n\n${aggregatedContent}` },
+          ...conversationHistory,
           { role: 'user', content: request.message },
         ];
 
@@ -534,6 +558,7 @@ export async function processCopilotRequest(
         hasMCPTools,
         docMatches,
         hasBuiltinTools,
+        conversationHistory,
       );
       const effectiveSystemPrompt = buildEffectiveSystemPrompt(
         activeSkill,
@@ -735,6 +760,7 @@ function buildModelMessages(
   hasMCPTools = false,
   docMatches: DocumentSearchMatch[] = [],
   hasBuiltinTools = false,
+  conversationHistory: ModelMessage[] = [],
 ): ModelMessage[] {
   const messages: ModelMessage[] = [];
 
@@ -804,6 +830,10 @@ function buildModelMessages(
         ? `No pre-fetched historical maintenance cases matched this search. Use your live read-only BEMMS database and knowledge-base tools${hasBuiltinTools ? ' (e.g. device_search, ticket_search, department_list, maintenance_search, maintenance_overdue, device_history, document_list, document_search, document_get)' : ''} to query current hospital records before saying data is unavailable.${hasMCPTools ? ' Use external MCP tools if web search, scraping, or external documentation is needed.' : ''}`
         : 'No historical maintenance cases matched the search. Tell the user no relevant records were found and suggest refining their query.',
     });
+  }
+
+  if (conversationHistory.length > 0) {
+    messages.push(...conversationHistory);
   }
 
   messages.push({ role: 'user', content: userMessage });

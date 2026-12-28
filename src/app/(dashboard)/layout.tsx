@@ -1,6 +1,6 @@
 import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
-import { Sidebar } from '@/components/layout/sidebar';
+import { DashboardShell } from '@/components/layout/dashboard-shell';
 import { MobileNav } from '@/components/layout/mobile-nav';
 import { Header } from '@/components/layout/header';
 import { NavCountsProvider } from '@/components/providers/nav-counts-provider';
@@ -46,20 +46,19 @@ export default async function DashboardLayout({
 
   return (
     <NavCountsProvider>
-      <div className="flex min-h-screen bg-slate-50/50 dark:bg-slate-950/50">
-        <Sidebar user={user} />
-        <div className="flex-1 flex flex-col min-w-0 md:ms-64 transition-all duration-300">
-          <Header user={user} />
-          <CopilotShell
-            enabled={copilotEnabled}
-            modelConfigured={modelConfigured}
-            canConfigure={canConfigureCopilot}
-          >
-            <main className="flex-1 w-full max-w-full overflow-x-hidden p-3 sm:p-4 md:p-6 pb-24 md:pb-6">{children}</main>
-          </CopilotShell>
-        </div>
-        <MobileNav roles={roles} engineerRoundEnabled={engineerRoundEnabled} />
-      </div>
+      <DashboardShell
+        user={user}
+        header={<Header user={user} />}
+        footer={<MobileNav roles={roles} engineerRoundEnabled={engineerRoundEnabled} />}
+      >
+        <CopilotShell
+          enabled={copilotEnabled}
+          modelConfigured={modelConfigured}
+          canConfigure={canConfigureCopilot}
+        >
+          {children}
+        </CopilotShell>
+      </DashboardShell>
     </NavCountsProvider>
   );
 }

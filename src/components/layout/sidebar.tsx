@@ -20,7 +20,7 @@ import { useNavCounts } from '@/components/providers/nav-counts-provider'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
 import { useTranslations, useLocale } from 'next-intl'
 
-interface SidebarProps {
+export interface SidebarProps {
   user: {
     name: string;
     role: string;
@@ -29,7 +29,9 @@ interface SidebarProps {
     canViewReports?: boolean;
     engineerRoundEnabled?: boolean;
     copilotEnabled?: boolean;
-  }
+  };
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 export interface SidebarLink {
@@ -104,14 +106,27 @@ function getSidebarLinks(roles: string[]): SidebarLink[] {
   return FULL_LINKS;
 }
 
-export function Sidebar({ user }: SidebarProps) {
+export function Sidebar({
+  user,
+  collapsed: controlledCollapsed,
+  onToggleCollapse,
+}: SidebarProps) {
   const pathname = usePathname()
   const locale = useLocale()
   const isRtl = locale === 'ar'
   const t = useTranslations('common')
-  const [collapsed, setCollapsed] = useState(false)
+  const [internalCollapsed, setInternalCollapsed] = useState(false)
   const [mounted, setMounted] = useState(false)
   const { resolveBadge } = useNavCounts()
+
+  const collapsed = controlledCollapsed ?? internalCollapsed
+  const toggleCollapse = () => {
+    if (onToggleCollapse) {
+      onToggleCollapse()
+    } else {
+      setInternalCollapsed((prev) => !prev)
+    }
+  }
 
   useEffect(() => {
     setMounted(true)
@@ -142,7 +157,8 @@ export function Sidebar({ user }: SidebarProps) {
           variant="ghost"
           size="icon"
           className="h-8 w-8 hidden md:flex"
-          onClick={() => setCollapsed(!collapsed)}
+          onClick={toggleCollapse}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed ? (
             isRtl ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />
@@ -152,8 +168,8 @@ export function Sidebar({ user }: SidebarProps) {
         </Button>
       </div>
 
-      <ScrollArea className="flex-1 py-4">
-        <nav className="space-y-1 px-2">
+      <ScrollArea className="flex-1 min-h-0">
+        <nav className="space-y-1 px-2 py-3">
           <TooltipProvider delayDuration={0}>
             {links.map((link) => {
               const active = pathname === link.href || 
@@ -243,7 +259,7 @@ export function Sidebar({ user }: SidebarProps) {
         </nav>
       </ScrollArea>
 
-      <div className="border-t border-border p-3">
+      <div className="shrink-0 border-t border-border p-3">
         {collapsed ? (
           <div className="flex flex-col items-center gap-2">
             <Link

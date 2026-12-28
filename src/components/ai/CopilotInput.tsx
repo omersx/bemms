@@ -9,7 +9,7 @@
  * full-page (`workspace`) variants.
  */
 
-import { useState, useRef, useCallback, type KeyboardEvent } from 'react';
+import { useState, useRef, useCallback, useEffect, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ArrowUp, SendHorizontal, Square } from 'lucide-react';
@@ -18,6 +18,14 @@ import { useCopilot } from './CopilotProvider';
 const MAX_LENGTH = 2000;
 
 const CONTEXT_PLACEHOLDERS: Record<string, string> = {
+  device: 'Ask about this device...',
+  ticket: 'Ask about this ticket...',
+  maintenance_task: 'Ask about this task...',
+  department: 'Ask about this department...',
+  general: 'Ask BEMMS Copilot...',
+};
+
+const DESKTOP_CONTEXT_PLACEHOLDERS: Record<string, string> = {
   device: 'Ask about this device maintenance history, common issues...',
   ticket: 'Ask about similar tickets, troubleshooting steps...',
   maintenance_task: 'Ask about this maintenance procedure, parts used...',
@@ -32,12 +40,24 @@ interface CopilotInputProps {
 export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
   const { sendMessage, stopStreaming, isLoading, pageContext } = useCopilot();
   const [value, setValue] = useState('');
+  const [isWide, setIsWide] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isWorkspace = variant === 'workspace';
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 640px)');
+    const sync = () => setIsWide(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const contextKey = pageContext?.type || 'general';
   const placeholder =
-    CONTEXT_PLACEHOLDERS[pageContext?.type || 'general'] ||
-    CONTEXT_PLACEHOLDERS.general;
+    isWide && isWorkspace
+      ? DESKTOP_CONTEXT_PLACEHOLDERS[contextKey] || DESKTOP_CONTEXT_PLACEHOLDERS.general
+      : CONTEXT_PLACEHOLDERS[contextKey] || CONTEXT_PLACEHOLDERS.general;
 
   const handleSend = useCallback(() => {
     if (!value.trim() || isLoading) return;
@@ -118,12 +138,17 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
             )}
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between px-2 text-[11px] text-muted-foreground">
-            <span className="truncate">
+          <div
+            className={cn(
+              'mt-1.5 items-center justify-between px-2 text-[11px] text-muted-foreground',
+              remaining < 250 ? 'flex' : 'hidden sm:flex',
+            )}
+          >
+            <span className="hidden sm:inline truncate">
               Enter to send · Shift+Enter for new line
             </span>
             {remaining < 250 && (
-              <span className={cn('shrink-0 font-mono', remaining < 50 && 'text-destructive')}>
+              <span className={cn('ms-auto shrink-0 font-mono', remaining < 50 && 'text-destructive')}>
                 {remaining} left
               </span>
             )}

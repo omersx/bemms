@@ -21,11 +21,11 @@ export function Header({ user }: { user: { name: string; role: string; email: st
   const { canInstall, installApp } = usePwaInstall();
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 items-center gap-4 border-b border-border bg-card/80 backdrop-blur-sm px-4 md:px-6">
-      <div className="flex items-center md:hidden gap-2 text-primary me-auto">
+    <header className="sticky top-0 z-40 shrink-0 flex h-16 items-center gap-4 border-b border-border bg-card/80 backdrop-blur-sm px-4 md:px-6">
+      <Link href="/dashboard" className="flex items-center md:hidden gap-2 text-primary me-auto">
         <Activity className="h-6 w-6" />
         <span className="font-bold tracking-tight text-foreground">BEMMS</span>
-      </div>
+      </Link>
 
       <div className="hidden md:flex items-center flex-1 max-w-md">
         <div className="relative w-full">
