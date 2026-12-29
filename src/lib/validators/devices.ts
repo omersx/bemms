@@ -24,18 +24,32 @@ export const createManufacturerSchema = z.object({
 
 export const updateManufacturerSchema = createManufacturerSchema.partial().omit({ organizationId: true });
 
+export const createDeviceModelSchema = z.object({
+  organizationId: z.string().uuid(),
+  manufacturerId: z.string().uuid(),
+  deviceCategoryId: z.string().uuid().optional().nullable().or(z.literal('')),
+  modelName: z.string().trim().min(1).max(150),
+  modelNumber: z.string().trim().max(100).optional().nullable(),
+  defaultCriticalityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional().nullable(),
+  defaultRiskClassification: z.enum(['class_i', 'class_iia', 'class_iib', 'class_iii']).optional().nullable(),
+  defaultPmIntervalDays: z.number().int().positive().max(3650).optional().nullable(),
+  specifications: z.string().max(2000).optional().nullable(),
+});
+
+export const updateDeviceModelSchema = createDeviceModelSchema.partial().omit({ organizationId: true });
+
 export const createDeviceSchema = z.object({
   organizationId: z.string().uuid(),
   hospitalId: z.string().uuid(),
   departmentId: z.string().uuid(),
-  locationId: z.string().uuid().optional(),
+  locationId: z.string().uuid().optional().nullable().or(z.literal('')),
   exactLocationDescription: z.string().max(200).optional(),
   name: z.string().min(2).max(200),
   assetNumber: z.string().min(1).max(50),
   serialNumber: z.string().max(100).optional(),
   deviceCategoryId: z.string().uuid().optional().or(z.literal('')),
-  manufacturerId: z.string().uuid().optional(),
-  deviceModelId: z.string().uuid().optional(),
+  manufacturerId: z.string().uuid().optional().nullable().or(z.literal('')),
+  deviceModelId: z.string().uuid().optional().nullable().or(z.literal('')),
   modelNameFree: z.string().max(200).optional(),
   criticalityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
   riskClassification: z.enum(['class_i', 'class_iia', 'class_iib', 'class_iii']).optional(),
@@ -50,12 +64,40 @@ export const createDeviceSchema = z.object({
   assignedEngineerUserId: z.string().uuid().optional(),
 });
 
+export const createDevicesBatchSchema = z.object({
+  organizationId: z.string().uuid(),
+  hospitalId: z.string().uuid(),
+  departmentId: z.string().uuid(),
+  name: z.string().trim().min(2).max(200),
+  deviceCategoryId: z.string().uuid().optional().or(z.literal('')),
+  manufacturerId: z.string().uuid().optional().nullable().or(z.literal('')),
+  deviceModelId: z.string().uuid().optional().nullable().or(z.literal('')),
+  modelNameFree: z.string().max(200).optional(),
+  criticalityLevel: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+  riskClassification: z.enum(['class_i', 'class_iia', 'class_iib', 'class_iii']).optional(),
+  purchaseDate: z.string().optional(),
+  purchaseCost: z.string().optional(),
+  currency: z.string().max(5).optional(),
+  installationDate: z.string().optional(),
+  commissioningDate: z.string().optional(),
+  warrantyStartDate: z.string().optional(),
+  warrantyEndDate: z.string().optional(),
+  technicalSpecifications: z.any().optional(),
+  assignedEngineerUserId: z.string().uuid().optional(),
+  units: z.array(z.object({
+    assetNumber: z.string().trim().min(1).max(50),
+    serialNumber: z.string().trim().max(100).optional().nullable(),
+    locationId: z.string().uuid().optional().nullable().or(z.literal('')),
+    exactLocationDescription: z.string().trim().max(200).optional().nullable(),
+  })).min(1).max(50),
+});
+
 export const updateDeviceSchema = createDeviceSchema.partial().omit({ organizationId: true });
 
 export const transferDeviceSchema = z.object({
   destinationHospitalId: z.string().uuid(),
   destinationDepartmentId: z.string().uuid(),
-  destinationLocationId: z.string().uuid().optional(),
+  destinationLocationId: z.string().uuid().optional().nullable().or(z.literal('')),
   exactLocationDescription: z.string().max(200).optional(),
   transferReason: z.enum(['relocation', 'temporary_loan', 'department_change', 'correction', 'replacement', 'workshop', 'storage', 'other']),
   notes: z.string().max(500).optional(),

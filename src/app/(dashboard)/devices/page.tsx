@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth"
 import { hasRole } from "@/lib/auth/rbac"
 import { getDevices } from "@/lib/actions/devices"
+import { getDeviceCategories } from "@/lib/actions/device-categories"
 import { getDepartments } from "@/lib/actions/departments"
 import { PageHeader } from "@/components/shared/page-header"
 import { DataTable } from "@/components/shared/data-table"
@@ -16,11 +17,12 @@ export const dynamic = 'force-dynamic'
 export default async function DevicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; departmentId?: string; search?: string }>
+  searchParams: Promise<{ status?: string; departmentId?: string; categoryId?: string; search?: string }>
 }) {
   const resolvedParams = await searchParams
   const status = typeof resolvedParams.status === "string" ? resolvedParams.status : undefined
   const departmentId = typeof resolvedParams.departmentId === "string" ? resolvedParams.departmentId : undefined
+  const categoryId = typeof resolvedParams.categoryId === "string" ? resolvedParams.categoryId : undefined
   const search = typeof resolvedParams.search === "string" ? resolvedParams.search : undefined
 
   const session = await auth()
@@ -31,16 +33,20 @@ export default async function DevicesPage({
     hasRole(roles, 'STAFF', 'DEPT_MGR') &&
     !hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG', 'BIOMED_TECH', 'AUDITOR')
 
-  const [result, deptsResult] = await Promise.all([
-    getDevices({ status, departmentId, search, pageSize: 100 }),
+  const [result, deptsResult, catsResult] = await Promise.all([
+    getDevices({ status, departmentId, categoryId, search, pageSize: 100 }),
     !isDepartmentScopedOnly && sessionUser?.organizationId
       ? getDepartments({ organizationId: sessionUser.organizationId })
       : Promise.resolve({ success: true, data: [] }),
+    getDeviceCategories(sessionUser?.organizationId || undefined),
   ])
 
   const devicesList = (result?.success && Array.isArray(result.data)) ? result.data : []
   const departmentsList = (deptsResult?.success && Array.isArray(deptsResult.data))
     ? (deptsResult.data as { id: string; name: string }[])
+    : []
+  const categoriesList = (catsResult?.success && Array.isArray(catsResult.data))
+    ? (catsResult.data as { id: string; name: string }[])
     : []
   const t = await getTranslations("devices")
   const tc = await getTranslations("common")
@@ -58,7 +64,11 @@ export default async function DevicesPage({
     )},
     { key: "assetNumber", header: t("columns.assetNumber") },
     { key: "category", header: t("columns.category"), render: (item: any) => item.deviceCategory?.name || "—" },
-    { key: "manufacturer", header: t("columns.manufacturer"), render: (item: any) => item.manufacturer?.name || "—" },
+    { key: "manufacturer", header: t("columns.manufacturer"), render: (item: any) => {
+      const mfr = item.manufacturer?.name || ""
+      const model = item.deviceModel?.modelName || item.modelNameFree || ""
+      return [mfr, model].filter(Boolean).join(" • ") || "—"
+    }},
     { key: "department", header: t("columns.department"), render: (item: any) => (
       <span className="text-sm">
         {[item.hospital?.name, item.department?.name].filter(Boolean).join(" / ") || "—"}
@@ -104,8 +114,10 @@ export default async function DevicesPage({
 
       <DeviceFiltersBar
         departments={departmentsList}
+        categories={categoriesList}
         currentStatus={status}
         currentDepartmentId={departmentId}
+        currentCategoryId={categoryId}
         showDepartmentFilter={!isDepartmentScopedOnly}
       />
 

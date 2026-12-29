@@ -215,7 +215,7 @@ export async function getDepartmentsOverview(filters?: { hospitalId?: string }) 
           sql`CASE WHEN ${devices.currentStatusCode} = 'operational' THEN 1 END`
         ),
         outOfServiceDevices: count(
-          sql`CASE WHEN ${devices.currentStatusCode} IN ('out_of_service', 'under_repair', 'under_maintenance') THEN 1 END`
+          sql`CASE WHEN ${devices.currentStatusCode} IN ('out_of_service', 'under_repair', 'under_maintenance', 'waiting_for_parts', 'awaiting_release') THEN 1 END`
         ),
       })
       .from(devices)
@@ -303,6 +303,7 @@ export async function getDepartmentDetails(departmentId: string) {
       with: {
         deviceCategory: true,
         manufacturer: true,
+        deviceModel: true,
         location: true,
       },
       orderBy: (d, { desc }) => [desc(d.createdAt)],
@@ -321,9 +322,12 @@ export async function getDepartmentDetails(departmentId: string) {
       orderBy: (t, { desc }) => [desc(t.reportedAt)],
     });
 
-    // Locations / rooms in this department
+    // Locations / rooms / beds in this department (exclude archived)
     const deptLocations = await db.query.locations.findMany({
-      where: eq(locations.departmentId, departmentId),
+      where: and(
+        eq(locations.departmentId, departmentId),
+        sql`${locations.status} IS DISTINCT FROM 'archived'`
+      ),
       orderBy: (l, { asc }) => [asc(l.name)],
     });
 
@@ -331,7 +335,7 @@ export async function getDepartmentDetails(departmentId: string) {
     const totalDevices = deptDevices.length;
     const operationalDevices = deptDevices.filter(d => d.currentStatusCode === 'operational').length;
     const outOfServiceDevices = deptDevices.filter(d => 
-      ['out_of_service', 'under_repair', 'under_maintenance'].includes(d.currentStatusCode)
+      ['out_of_service', 'under_repair', 'under_maintenance', 'waiting_for_parts', 'awaiting_release'].includes(d.currentStatusCode)
     ).length;
 
     return {

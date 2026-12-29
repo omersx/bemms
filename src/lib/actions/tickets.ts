@@ -104,7 +104,7 @@ export async function createTicket(input: unknown) {
     if (validated.data.deviceId) {
       device = await db.query.devices.findFirst({
         where: eq(devices.id, validated.data.deviceId),
-        with: { hospital: true, department: true, location: true, deviceCategory: true, manufacturer: true },
+        with: { hospital: true, department: true, location: true, deviceCategory: true, manufacturer: true, deviceModel: true },
       });
       if (device) {
         deviceSnapshot = {
@@ -115,11 +115,12 @@ export async function createTicket(input: unknown) {
           currentStatusCode: device.currentStatusCode,
           category: (device as any).deviceCategory?.name,
           manufacturer: (device as any).manufacturer?.name,
+          model: (device as any).deviceModel?.modelName || device.modelNameFree || undefined,
         };
         locationSnapshot = {
           hospital: (device as any).hospital?.name,
           department: (device as any).department?.name,
-          location: (device as any).location?.name,
+          location: (device as any).location?.name || device.exactLocationDescription || undefined,
         };
       }
     }

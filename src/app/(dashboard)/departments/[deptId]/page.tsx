@@ -22,7 +22,11 @@ export default async function DepartmentPage({
   }
 
   const user = session.user as { roles?: string[] };
-  const isAdmin = hasRole(user.roles || [], 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
+  const roles = user.roles || [];
+  const isAdmin = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN');
+  const canAddDevice = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG');
+  // User-approved rule: ONLY Admins + Biomedical Manager may manage Rooms & Beds
+  const canManageLocations = hasRole(roles, 'SYS_ADMIN', 'ORG_ADMIN', 'HOSP_ADMIN', 'BIOMED_MGR');
 
   const { department, devices, tickets, locations, stats } = result.data;
 
@@ -34,6 +38,8 @@ export default async function DepartmentPage({
       locations={locations}
       stats={stats}
       isAdmin={isAdmin}
+      canAddDevice={canAddDevice}
+      canManageLocations={canManageLocations}
     />
   );
 }

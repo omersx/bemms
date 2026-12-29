@@ -6,8 +6,10 @@ import { X } from "lucide-react"
 
 interface DeviceFiltersBarProps {
   departments: { id: string; name: string }[]
+  categories?: { id: string; name: string }[]
   currentStatus?: string
   currentDepartmentId?: string
+  currentCategoryId?: string
   showDepartmentFilter?: boolean
 }
 
@@ -25,8 +27,10 @@ const STATUS_OPTIONS = [
 
 export function DeviceFiltersBar({
   departments,
+  categories = [],
   currentStatus = "",
   currentDepartmentId = "",
+  currentCategoryId = "",
   showDepartmentFilter = true,
 }: DeviceFiltersBarProps) {
   const router = useRouter()
@@ -47,7 +51,7 @@ export function DeviceFiltersBar({
     router.push("/devices")
   }
 
-  const hasActiveFilters = Boolean(currentStatus || currentDepartmentId)
+  const hasActiveFilters = Boolean(currentStatus || currentDepartmentId || currentCategoryId)
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -64,6 +68,22 @@ export function DeviceFiltersBar({
           </option>
         ))}
       </select>
+
+      {categories.length > 0 && (
+        <select
+          aria-label="Filter by device type"
+          value={currentCategoryId}
+          onChange={(e) => updateFilter("categoryId", e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+        >
+          <option value="">All Types</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
+      )}
 
       {showDepartmentFilter && departments.length > 0 && (
         <select

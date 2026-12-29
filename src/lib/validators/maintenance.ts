@@ -85,6 +85,13 @@ export const createMaintenancePlanSchema = z.object({
   instructions: z.string().optional(),
 });
 
+export const createMaintenancePlansBatchSchema = createMaintenancePlanSchema
+  .omit({ deviceId: true })
+  .extend({
+    deviceIds: z.array(z.string().uuid()).min(1).max(50),
+    staggerDays: z.number().int().min(0).max(90).default(0),
+  });
+
 export const updateMaintenancePlanSchema = z.object({
   title: z.string().optional(),
   frequencyInterval: z.number().int().min(1).optional(),

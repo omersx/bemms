@@ -5,6 +5,7 @@ import {
   getDeviceMaintenanceHistory,
   getDeviceSignatures,
   getDeviceDocuments,
+  getSameModelSiblings,
 } from "@/lib/actions/devices"
 import { getActiveQrLabel } from "@/lib/actions/qr"
 import { getDeviceActiveTickets, getDeviceTicketHistory } from "@/lib/actions/tickets"
@@ -20,6 +21,7 @@ import { DeviceMaintenanceTab } from "@/components/devices/device-maintenance-ta
 import { DeviceTicketsTab } from "@/components/devices/device-tickets-tab"
 import { DeviceSignaturesTab } from "@/components/devices/device-signatures-tab"
 import { DeviceDocumentsTab } from "@/components/devices/device-documents-tab"
+import { SameModelFleetCard } from "@/components/devices/same-model-fleet-card"
 import { TicketStatusBadge } from "@/components/tickets/ticket-badges"
 import { DeviceMiniQr } from "@/components/devices/device-mini-qr"
 import { AccessDenied } from "@/components/shared/access-denied"
@@ -51,6 +53,7 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
     maintenanceResult,
     signaturesResult,
     documentsResult,
+    siblingsResult,
   ] = await Promise.all([
     getDeviceProfile(deviceId),
     getDeviceStatusHistory(deviceId),
@@ -61,6 +64,7 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
     getDeviceMaintenanceHistory(deviceId),
     getDeviceSignatures(deviceId),
     getDeviceDocuments(deviceId),
+    getSameModelSiblings(deviceId),
   ])
 
   const profile = profileResult?.success ? profileResult.data : null
@@ -77,6 +81,7 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
     signatures.map((s: any) => `${s.sourceType || s.entityType}:${s.entityId}`)
   ).size
   const documents = (documentsResult?.success && Array.isArray(documentsResult.data)) ? documentsResult.data : []
+  const siblings = (siblingsResult?.success && Array.isArray(siblingsResult.data)) ? siblingsResult.data : []
 
   if (!device) {
     if (profileResult?.code === 'FORBIDDEN') {
@@ -334,6 +339,17 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
                 </CardContent>
               </Card>
             )}
+
+            {/* Sibling Units of Same Model */}
+            <SameModelFleetCard
+              currentDeviceId={device.id}
+              modelLabel={
+                [(device as any).manufacturer?.name, (device as any).deviceModel?.modelName || device.modelNameFree]
+                  .filter(Boolean)
+                  .join(' • ') || device.name
+              }
+              siblings={siblings}
+            />
           </div>
         </TabsContent>
 

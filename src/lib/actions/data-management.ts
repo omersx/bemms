@@ -3,6 +3,10 @@
 import { db } from '@/lib/db';
 import {
   devices,
+  deviceQrLabels,
+  deviceStatusHistory,
+  deviceLocationHistory,
+  locations,
   deviceCategories,
   manufacturers,
   departments,
@@ -21,6 +25,7 @@ import {
   roundDepartmentVisits,
   roundVisitNotes,
 } from '@/lib/db/schema';
+import { nanoid } from 'nanoid';
 import { requireAuth, requireRole } from '@/lib/auth/rbac';
 import { createAuditLog } from '@/lib/audit';
 import { verifyPassword } from '@/lib/auth/password';
@@ -292,6 +297,18 @@ export async function executeDeviceImport(rows: DeviceImportValidationResult[]):
     return await db.transaction(async (tx) => {
       const createdCategories = new Map<string, string>();
       const createdManufacturers = new Map<string, string>();
+      const existingLocations = await tx.query.locations.findMany({
+        where: eq(locations.organizationId, org.id),
+      });
+      const locationMap = new Map<string, string>();
+      for (const loc of existingLocations) {
+        if (loc.status !== 'archived') {
+          locationMap.set(`${loc.departmentId}::${loc.name.toLowerCase().trim()}`, loc.id);
+          if (loc.code) {
+            locationMap.set(`${loc.departmentId}::${loc.code.toLowerCase().trim()}`, loc.id);
+          }
+        }
+      }
 
       let importedCount = 0;
 
@@ -340,11 +357,18 @@ export async function executeDeviceImport(rows: DeviceImportValidationResult[]):
           }
         }
 
-        // 3. Insert Device
-        await tx.insert(devices).values({
+        // 3. Resolve existing structured location/bed in the target department if present
+        const locKey = data.locationDescription?.toLowerCase().trim();
+        const resolvedLocationId = locKey && rowItem.resolvedDepartmentId
+          ? locationMap.get(`${rowItem.resolvedDepartmentId}::${locKey}`) || null
+          : null;
+
+        // 4. Insert Device + QR label + initial status/location history
+        const [newDevice] = await tx.insert(devices).values({
           organizationId: org.id,
           hospitalId: defaultHospital.id,
           departmentId: rowItem.resolvedDepartmentId!,
+          locationId: resolvedLocationId,
           internalCode: data.assetNumber,
           assetNumber: data.assetNumber,
           name: data.name,
@@ -361,6 +385,41 @@ export async function executeDeviceImport(rows: DeviceImportValidationResult[]):
           warrantyStartDate: data.warrantyStartDate || null,
           warrantyEndDate: data.warrantyEndDate || null,
           currentStatusCode: 'operational',
+          lifecycleStatus: 'active',
+          statusChangedAt: new Date(),
+          statusChangedByUserId: session.id,
+          createdByUserId: session.id,
+          updatedByUserId: session.id,
+        }).returning();
+
+        await tx.insert(deviceQrLabels).values({
+          organizationId: org.id,
+          deviceId: newDevice.id,
+          opaqueReference: `dv_${nanoid(10)}`,
+          labelStatus: 'active',
+          createdByUserId: session.id,
+        });
+
+        await tx.insert(deviceStatusHistory).values({
+          organizationId: org.id,
+          deviceId: newDevice.id,
+          previousStatusCode: null,
+          newStatusCode: 'operational',
+          reason: 'Imported from CSV',
+          changedByUserId: session.id,
+        });
+
+        await tx.insert(deviceLocationHistory).values({
+          organizationId: org.id,
+          deviceId: newDevice.id,
+          newHospitalId: defaultHospital.id,
+          newDepartmentId: rowItem.resolvedDepartmentId!,
+          newLocationId: resolvedLocationId,
+          transferReason: 'relocation',
+          notes: data.locationDescription
+            ? `Initial CSV import (${data.locationDescription})`
+            : 'Initial CSV import',
+          changedByUserId: session.id,
         });
 
         importedCount++;

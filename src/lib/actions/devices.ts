@@ -11,7 +11,7 @@ import { requireAuth, requireRole, requireScope } from '@/lib/auth/rbac';
 import { getDeviceScopeContext, isDeviceInScope } from '@/lib/auth/device-scope';
 import { createAuditLog } from '@/lib/audit';
 import {
-  createDeviceSchema, updateDeviceSchema, transferDeviceSchema,
+  createDeviceSchema, createDevicesBatchSchema, updateDeviceSchema, transferDeviceSchema,
   changeDeviceStatusSchema, decommissionDeviceSchema,
 } from '@/lib/validators/devices';
 import { eq, desc, and, or, ilike, sql, inArray, ne } from 'drizzle-orm';
@@ -92,6 +92,8 @@ export async function getDevices(filters?: {
           ilike(devices.assetNumber, `%${filters.search}%`),
           ilike(devices.serialNumber, `%${filters.search}%`),
           ilike(devices.internalCode, `%${filters.search}%`),
+          ilike(devices.modelNameFree, `%${filters.search}%`),
+          ilike(devices.exactLocationDescription, `%${filters.search}%`),
         )
       );
     }
@@ -105,6 +107,7 @@ export async function getDevices(filters?: {
       with: {
         deviceCategory: true,
         manufacturer: true,
+        deviceModel: true,
         hospital: true,
         department: true,
         location: true,
@@ -255,6 +258,9 @@ export async function createDevice(input: unknown) {
 
       const [newDevice] = await tx.insert(devices).values({
         ...validated.data,
+        locationId: validated.data.locationId || null,
+        manufacturerId: validated.data.manufacturerId || null,
+        deviceModelId: validated.data.deviceModelId || null,
         assetNumber: normalizedAsset,
         serialNumber: normalizedSerial,
         deviceCategoryId: categoryId,
@@ -309,6 +315,320 @@ export async function createDevice(input: unknown) {
     });
   } catch (error: any) {
     return { success: false, error: error.message };
+  }
+}
+
+// ── Batch Create (Fleet Registration) ───────────────────────────────────────────
+
+export async function createDevicesBatch(input: unknown) {
+  const session = await requireAuth();
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG');
+  const validated = createDevicesBatchSchema.safeParse(input);
+  if (!validated.success) {
+    return { success: false, error: validated.error.issues[0]?.message || validated.error.message };
+  }
+
+  await requireScope({
+    organizationId: validated.data.organizationId,
+    hospitalId: validated.data.hospitalId,
+    departmentId: validated.data.departmentId,
+  });
+
+  const { units, ...shared } = validated.data;
+
+  // Validate duplicates within the submitted batch first
+  const seenAssets = new Set<string>();
+  const seenSerials = new Set<string>();
+  for (let i = 0; i < units.length; i++) {
+    const a = units[i].assetNumber.trim().toLowerCase();
+    if (seenAssets.has(a)) {
+      return { success: false, field: 'assetNumber', rowIndex: i, error: `Duplicate asset number "${units[i].assetNumber}" in batch.` };
+    }
+    seenAssets.add(a);
+
+    const s = units[i].serialNumber?.trim().toLowerCase();
+    if (s) {
+      if (seenSerials.has(s)) {
+        return { success: false, field: 'serialNumber', rowIndex: i, error: `Duplicate serial number "${units[i].serialNumber}" in batch.` };
+      }
+      seenSerials.add(s);
+    }
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      // Check against existing DB records
+      for (let i = 0; i < units.length; i++) {
+        const normalizedAsset = units[i].assetNumber.trim();
+        const duplicateAsset = await tx.query.devices.findFirst({
+          where: and(
+            eq(devices.organizationId, shared.organizationId),
+            sql`lower(trim(${devices.assetNumber})) = ${normalizedAsset.toLowerCase()}`,
+            ne(devices.lifecycleStatus, 'archived'),
+          ),
+          columns: { id: true, name: true, internalCode: true },
+        });
+        if (duplicateAsset) {
+          return {
+            success: false,
+            field: 'assetNumber',
+            rowIndex: i,
+            error: `Asset number "${normalizedAsset}" is already used by ${duplicateAsset.name} (${duplicateAsset.internalCode}).`,
+          };
+        }
+
+        const normalizedSerial = units[i].serialNumber?.trim();
+        if (normalizedSerial) {
+          const duplicateSerial = await tx.query.devices.findFirst({
+            where: and(
+              eq(devices.organizationId, shared.organizationId),
+              sql`lower(trim(${devices.serialNumber})) = ${normalizedSerial.toLowerCase()}`,
+              ne(devices.lifecycleStatus, 'archived'),
+            ),
+            columns: { id: true, name: true, internalCode: true },
+          });
+          if (duplicateSerial) {
+            return {
+              success: false,
+              field: 'serialNumber',
+              rowIndex: i,
+              error: `Serial number "${normalizedSerial}" is already used by ${duplicateSerial.name} (${duplicateSerial.internalCode}).`,
+            };
+          }
+        }
+      }
+
+      // Resolve category once for the entire batch
+      let categoryId = shared.deviceCategoryId || undefined;
+      let resolvedCriticality = shared.criticalityLevel;
+      let resolvedRisk = shared.riskClassification;
+
+      if (!categoryId) {
+        const allCats = await tx.query.deviceCategories.findMany({
+          where: eq(deviceCategories.organizationId, shared.organizationId),
+        });
+        const lowerName = shared.name.toLowerCase();
+        const matched = allCats.find((c) =>
+          lowerName.includes(c.name.toLowerCase()) ||
+          lowerName.includes(c.code.toLowerCase()) ||
+          c.name.toLowerCase().includes(lowerName)
+        );
+        const fallback = matched || allCats.find((c) => c.code === 'GENERAL') || allCats[0];
+        if (fallback) {
+          categoryId = fallback.id;
+          resolvedCriticality = resolvedCriticality || fallback.criticalityLevel || 'medium';
+          resolvedRisk = resolvedRisk || fallback.riskClassification || 'class_i';
+        } else {
+          const [newCat] = await tx.insert(deviceCategories).values({
+            organizationId: shared.organizationId,
+            name: 'General Medical Equipment',
+            code: 'GENERAL',
+            riskClassification: 'class_i',
+            criticalityLevel: 'medium',
+            defaultPmIntervalDays: 365,
+            createdByUserId: session.id,
+          }).returning();
+          categoryId = newCat.id;
+          resolvedCriticality = resolvedCriticality || 'medium';
+          resolvedRisk = resolvedRisk || 'class_i';
+        }
+      }
+
+      const createdDevices: any[] = [];
+      for (const unit of units) {
+        const internalCode = generateInternalCode();
+        const opaqueReference = generateOpaqueReference();
+        const normalizedAsset = unit.assetNumber.trim();
+        const normalizedSerial = unit.serialNumber?.trim() || null;
+        const resolvedLocationId = unit.locationId || null;
+        const resolvedExactLoc = unit.exactLocationDescription?.trim() || null;
+
+        const [newDevice] = await tx.insert(devices).values({
+          organizationId: shared.organizationId,
+          hospitalId: shared.hospitalId,
+          departmentId: shared.departmentId,
+          locationId: resolvedLocationId,
+          exactLocationDescription: resolvedExactLoc,
+          name: shared.name,
+          assetNumber: normalizedAsset,
+          serialNumber: normalizedSerial,
+          internalCode,
+          deviceCategoryId: categoryId,
+          manufacturerId: shared.manufacturerId || null,
+          deviceModelId: shared.deviceModelId || null,
+          modelNameFree: shared.modelNameFree || null,
+          criticalityLevel: resolvedCriticality,
+          riskClassification: resolvedRisk,
+          purchaseDate: shared.purchaseDate || null,
+          purchaseCost: shared.purchaseCost || null,
+          currency: shared.currency || 'USD',
+          installationDate: shared.installationDate || null,
+          commissioningDate: shared.commissioningDate || null,
+          warrantyStartDate: shared.warrantyStartDate || null,
+          warrantyEndDate: shared.warrantyEndDate || null,
+          technicalSpecifications: shared.technicalSpecifications,
+          assignedEngineerUserId: shared.assignedEngineerUserId || null,
+          currentStatusCode: 'operational',
+          lifecycleStatus: 'active',
+          statusChangedAt: new Date(),
+          statusChangedByUserId: session.id,
+          createdByUserId: session.id,
+          updatedByUserId: session.id,
+        }).returning();
+
+        await tx.insert(deviceQrLabels).values({
+          organizationId: shared.organizationId,
+          deviceId: newDevice.id,
+          opaqueReference,
+          labelStatus: 'active',
+          createdByUserId: session.id,
+        });
+
+        await tx.insert(deviceStatusHistory).values({
+          organizationId: shared.organizationId,
+          deviceId: newDevice.id,
+          previousStatusCode: null,
+          newStatusCode: 'operational',
+          reason: `Batch fleet registration (${units.length} units)`,
+          changedByUserId: session.id,
+        });
+
+        await tx.insert(deviceLocationHistory).values({
+          organizationId: shared.organizationId,
+          deviceId: newDevice.id,
+          newHospitalId: shared.hospitalId,
+          newDepartmentId: shared.departmentId,
+          newLocationId: resolvedLocationId,
+          transferReason: 'relocation',
+          notes: resolvedExactLoc
+            ? `Initial batch registration (${resolvedExactLoc})`
+            : 'Initial batch registration',
+          changedByUserId: session.id,
+        });
+
+        createdDevices.push({ ...newDevice, opaqueReference });
+      }
+
+      await createAuditLog(tx, {
+        action: 'CREATE',
+        entityType: 'devices_batch',
+        entityId: createdDevices[0]?.id || shared.departmentId,
+        actorId: session.id,
+        organizationId: shared.organizationId,
+        hospitalId: shared.hospitalId,
+        details: {
+          count: createdDevices.length,
+          name: shared.name,
+          deviceModelId: shared.deviceModelId || null,
+          assetNumbers: createdDevices.map((d) => d.assetNumber),
+        },
+      });
+
+      return { success: true, data: createdDevices };
+    });
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+// ── Sibling Units & Batch QR Lookup ─────────────────────────────────────────────
+
+export async function getSameModelSiblings(deviceId: string) {
+  const session = await requireAuth();
+  try {
+    const current = await db.query.devices.findFirst({
+      where: eq(devices.id, deviceId),
+      columns: {
+        id: true,
+        organizationId: true,
+        hospitalId: true,
+        departmentId: true,
+        deviceModelId: true,
+        manufacturerId: true,
+        modelNameFree: true,
+        name: true,
+      },
+    });
+    if (!current) return { success: true, data: [] };
+
+    const scope = await getDeviceScopeContext(session);
+    const conditions: any[] = [
+      eq(devices.organizationId, current.organizationId),
+      ne(devices.lifecycleStatus, 'archived'),
+      ne(devices.lifecycleStatus, 'decommissioned'),
+    ];
+    if (scope.hospitalIds !== null) {
+      if (scope.hospitalIds.length === 0) return { success: true, data: [] };
+      conditions.push(inArray(devices.hospitalId, scope.hospitalIds));
+    }
+    if (scope.departmentIds !== null) {
+      if (scope.departmentIds.length === 0) return { success: true, data: [] };
+      conditions.push(inArray(devices.departmentId, scope.departmentIds));
+    }
+
+    if (current.deviceModelId) {
+      conditions.push(eq(devices.deviceModelId, current.deviceModelId));
+    } else if (current.manufacturerId && current.modelNameFree?.trim()) {
+      conditions.push(eq(devices.manufacturerId, current.manufacturerId));
+      conditions.push(sql`lower(trim(${devices.modelNameFree})) = ${current.modelNameFree.trim().toLowerCase()}`);
+    } else {
+      return { success: true, data: [] };
+    }
+
+    const siblings = await db.query.devices.findMany({
+      where: and(...conditions),
+      with: {
+        department: true,
+        location: true,
+        deviceModel: true,
+      },
+      orderBy: [devices.assetNumber],
+      limit: 50,
+    });
+
+    return { success: true, data: siblings };
+  } catch (error: any) {
+    return { success: false, error: error.message, data: [] };
+  }
+}
+
+export async function getDevicesForBatchQr(ids: string[]) {
+  const session = await requireAuth();
+  const cleanIds = Array.from(new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))).slice(0, 50);
+  if (cleanIds.length === 0) return { success: true, data: [] };
+
+  try {
+    const scope = await getDeviceScopeContext(session);
+    const rows = await db.query.devices.findMany({
+      where: inArray(devices.id, cleanIds),
+      with: {
+        hospital: true,
+        department: true,
+        location: true,
+        manufacturer: true,
+        deviceModel: true,
+      },
+    });
+    const allowed = rows.filter((d) => isDeviceInScope(d, scope));
+    if (allowed.length === 0) return { success: true, data: [] };
+
+    const labels = await db.query.deviceQrLabels.findMany({
+      where: and(
+        inArray(deviceQrLabels.deviceId, allowed.map((d) => d.id)),
+        eq(deviceQrLabels.labelStatus, 'active'),
+      ),
+    });
+    const labelMap = new Map(labels.map((l) => [l.deviceId, l]));
+
+    return {
+      success: true,
+      data: allowed.map((d) => ({
+        ...d,
+        qrLabel: labelMap.get(d.id) || null,
+      })),
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message, data: [] };
   }
 }
 
@@ -372,7 +692,14 @@ export async function updateDevice(id: string, input: unknown) {
       }
 
       const [updated] = await tx.update(devices)
-        .set({ ...validated.data, updatedByUserId: session.id, updatedAt: new Date() })
+        .set({
+          ...validated.data,
+          ...(validated.data.locationId !== undefined ? { locationId: validated.data.locationId || null } : {}),
+          ...(validated.data.manufacturerId !== undefined ? { manufacturerId: validated.data.manufacturerId || null } : {}),
+          ...(validated.data.deviceModelId !== undefined ? { deviceModelId: validated.data.deviceModelId || null } : {}),
+          updatedByUserId: session.id,
+          updatedAt: new Date(),
+        })
         .where(eq(devices.id, id))
         .returning();
       await createAuditLog(tx, {

@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { getHospitals } from "@/lib/actions/hospitals"
 import { getDepartments } from "@/lib/actions/departments"
+import { getLocations } from "@/lib/actions/locations"
 import { transferDeviceLocation } from "@/lib/actions/devices"
 import { useTranslations } from "next-intl"
 
@@ -41,9 +42,11 @@ export function TransferDeviceDialog({
   const [loading, setLoading] = useState(false)
   const [hospitals, setHospitals] = useState<any[]>([])
   const [departments, setDepartments] = useState<any[]>([])
+  const [locations, setLocations] = useState<any[]>([])
   
   const [hospitalId, setHospitalId] = useState("")
   const [departmentId, setDepartmentId] = useState("")
+  const [locationId, setLocationId] = useState("")
   const [locationDescription, setLocationDescription] = useState("")
   const [reason, setReason] = useState("")
   const [notes, setNotes] = useState("")
@@ -66,8 +69,24 @@ export function TransferDeviceDialog({
         }
       }).catch(console.error)
       setDepartmentId("")
+      setLocationId("")
+      setLocations([])
     }
   }, [hospitalId])
+
+  useEffect(() => {
+    if (departmentId) {
+      getLocations({ departmentId }).then(res => {
+        if (res?.success && Array.isArray(res.data)) {
+          setLocations(res.data)
+        }
+      }).catch(console.error)
+      setLocationId("")
+    } else {
+      setLocations([])
+      setLocationId("")
+    }
+  }, [departmentId])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -78,10 +97,12 @@ export function TransferDeviceDialog({
 
     setLoading(true)
     try {
+      const selectedLoc = locations.find((l) => l.id === locationId)
       const res = await transferDeviceLocation(deviceId, {
         destinationHospitalId: hospitalId,
         destinationDepartmentId: departmentId,
-        exactLocationDescription: locationDescription.trim() || undefined,
+        destinationLocationId: locationId || null,
+        exactLocationDescription: locationDescription.trim() || selectedLoc?.name || undefined,
         transferReason: reason as any,
         notes: notes.trim() || undefined,
       })
@@ -92,6 +113,7 @@ export function TransferDeviceDialog({
       toast.success(t('toast.transferred'))
       setHospitalId("")
       setDepartmentId("")
+      setLocationId("")
       setLocationDescription("")
       setReason("")
       setNotes("")
@@ -146,6 +168,24 @@ export function TransferDeviceDialog({
                 </SelectContent>
               </Select>
             </div>
+
+            {locations.length > 0 && (
+              <div className="grid gap-2">
+                <Label htmlFor="dest-location-id">Room / Bed</Label>
+                <Select value={locationId} onValueChange={setLocationId}>
+                  <SelectTrigger id="dest-location-id">
+                    <SelectValue placeholder="Select room or bed (optional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {locations.map(loc => (
+                      <SelectItem key={loc.id} value={loc.id}>
+                        {loc.name} ({loc.locationType})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="grid gap-2">
               <Label htmlFor="location">{t('form.location')}</Label>

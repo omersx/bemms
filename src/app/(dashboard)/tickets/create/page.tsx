@@ -380,9 +380,18 @@ function CreateTicketContent() {
                     className="w-full text-start p-3 hover:bg-muted/70 transition flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-sm text-foreground truncate">{dev.name}</p>
-                      <p className="text-xs text-muted-foreground font-mono">
-                        {isArabic ? "رقم الأصل" : "Asset"} #<span dir="ltr" className="inline-block">{dev.assetNumber}</span> · {dev.department?.name || (isArabic ? "القسم" : "Dept")} · {dev.location?.name || (isArabic ? "الغرفة" : "Room")}
+                      <p className="font-medium text-sm text-foreground truncate">
+                        {dev.name}
+                        {(dev.deviceModel?.modelName || dev.modelNameFree) ? (
+                          <span className="text-muted-foreground font-normal"> · {dev.deviceModel?.modelName || dev.modelNameFree}</span>
+                        ) : null}
+                      </p>
+                      <p className="text-xs text-muted-foreground font-mono truncate">
+                        {isArabic ? "رقم الأصل" : "Asset"} #<span dir="ltr" className="inline-block">{dev.assetNumber}</span>
+                        {dev.serialNumber ? <> · S/N <span dir="ltr" className="inline-block">{dev.serialNumber}</span></> : null}
+                        {" · "}
+                        {dev.department?.name || (isArabic ? "القسم" : "Dept")}
+                        {(dev.location?.name || dev.exactLocationDescription) ? ` · ${dev.location?.name || dev.exactLocationDescription}` : ""}
                       </p>
                     </div>
                     <DeviceStatusBadge status={dev.currentStatusCode} />

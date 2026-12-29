@@ -1,8 +1,9 @@
-import { pgTable, uuid, text, timestamp, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, timestamp, index } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
-import { refDataStatusEnum } from './enums';
+import { refDataStatusEnum, criticalityLevelEnum, riskClassificationEnum } from './enums';
 import { organizations } from './organizations';
 import { users } from './users';
+import { deviceCategories } from './device-categories';
 
 export const manufacturers = pgTable('manufacturers', {
   id: uuid('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -38,8 +39,12 @@ export const deviceModels = pgTable('device_models', {
   id: uuid('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   organizationId: uuid('organization_id').notNull().references(() => organizations.id),
   manufacturerId: uuid('manufacturer_id').notNull().references(() => manufacturers.id),
+  deviceCategoryId: uuid('device_category_id').references(() => deviceCategories.id),
   modelName: text('model_name').notNull(),
   modelNumber: text('model_number'),
+  defaultCriticalityLevel: criticalityLevelEnum('default_criticality_level'),
+  defaultRiskClassification: riskClassificationEnum('default_risk_classification'),
+  defaultPmIntervalDays: integer('default_pm_interval_days'),
   specifications: text('specifications'),
   status: refDataStatusEnum('status').default('active'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -55,6 +60,10 @@ export const deviceModelsRelations = relations(deviceModels, ({ one }) => ({
   manufacturer: one(manufacturers, {
     fields: [deviceModels.manufacturerId],
     references: [manufacturers.id],
+  }),
+  deviceCategory: one(deviceCategories, {
+    fields: [deviceModels.deviceCategoryId],
+    references: [deviceCategories.id],
   }),
 }));
 

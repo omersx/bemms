@@ -3,7 +3,7 @@ import { pgEnum } from 'drizzle-orm/pg-core';
 export const organizationStatusEnum = pgEnum('organization_status', ['active', 'archived']);
 export const hospitalStatusEnum = pgEnum('hospital_status', ['active', 'inactive', 'archived']);
 export const departmentStatusEnum = pgEnum('department_status', ['active', 'inactive', 'archived']);
-export const locationTypeEnum = pgEnum('location_type', ['building', 'floor', 'room', 'area', 'workshop', 'store', 'other']);
+export const locationTypeEnum = pgEnum('location_type', ['building', 'floor', 'room', 'bay', 'bed', 'area', 'workshop', 'store', 'other']);
 export const locationStatusEnum = pgEnum('location_status', ['active', 'inactive', 'archived']);
 export const userAccountStatusEnum = pgEnum('user_account_status', ['invited', 'active', 'suspended', 'deactivated', 'archived']);
 export const roleStatusEnum = pgEnum('role_status', ['active', 'inactive', 'archived']);

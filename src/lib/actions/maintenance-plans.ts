@@ -14,6 +14,7 @@ import { eq, and, desc, asc } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import {
   createMaintenancePlanSchema,
+  createMaintenancePlansBatchSchema,
   updateMaintenancePlanSchema,
   deferOccurrenceSchema,
 } from '@/lib/validators/maintenance';
@@ -182,6 +183,43 @@ export async function createMaintenancePlan(input: z.infer<typeof createMaintena
   } catch (error: any) {
     return { success: false, error: error.message };
   }
+}
+
+export async function createMaintenancePlansBatch(input: z.infer<typeof createMaintenancePlansBatchSchema>) {
+  await requireRole('SYS_ADMIN', 'ORG_ADMIN', 'BIOMED_MGR', 'BIOMED_ENG');
+  const parsed = createMaintenancePlansBatchSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || parsed.error.message };
+  }
+
+  const { deviceIds, staggerDays, startBaselineDate, ...shared } = parsed.data;
+  const baseDate = new Date(startBaselineDate);
+  if (isNaN(baseDate.getTime())) {
+    return { success: false, error: 'Invalid baseline date' };
+  }
+
+  const created: any[] = [];
+  const errors: string[] = [];
+
+  for (let i = 0; i < deviceIds.length; i++) {
+    const due = new Date(baseDate.getTime() + i * staggerDays * 24 * 60 * 60 * 1000);
+    const res = await createMaintenancePlan({
+      ...shared,
+      deviceId: deviceIds[i],
+      startBaselineDate: due.toISOString(),
+    });
+    if (res.success && res.data) {
+      created.push(res.data);
+    } else {
+      errors.push(res.error || `Failed for device ${deviceIds[i]}`);
+    }
+  }
+
+  return {
+    success: created.length > 0,
+    data: { created, errors },
+    error: created.length === 0 ? errors.join('; ') : undefined,
+  };
 }
 
 export async function getMaintenancePlanById(id: string) {
