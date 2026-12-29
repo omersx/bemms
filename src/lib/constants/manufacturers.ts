@@ -12,6 +12,7 @@ export const DEFAULT_MANUFACTURERS: DefaultManufacturerTemplate[] = [
   { name: 'Canon Medical Systems', code: 'CANON', country: 'Japan', website: 'https://global.medical.canon' },
   { name: 'Dentsply Sirona', code: 'SIRONA', country: 'United States', website: 'https://www.dentsplysirona.com' },
   { name: 'Dräger (Draeger)', code: 'DRAEGER', country: 'Germany', website: 'https://www.draeger.com' },
+  { name: 'Dymind Biotech', code: 'DYMIND', country: 'China', website: 'https://www.dymind.com' },
   { name: 'Fresenius Medical Care', code: 'FRESENIUS', country: 'Germany', website: 'https://www.freseniusmedicalcare.com' },
   { name: 'Fujifilm Healthcare', code: 'FUJIFILM', country: 'Japan', website: 'https://healthcaresolutions-us.fujifilm.com' },
   { name: 'GE HealthCare', code: 'GE', country: 'United States', website: 'https://www.gehealthcare.com' },

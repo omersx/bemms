@@ -22,6 +22,7 @@ import { DeviceTicketsTab } from "@/components/devices/device-tickets-tab"
 import { DeviceSignaturesTab } from "@/components/devices/device-signatures-tab"
 import { DeviceDocumentsTab } from "@/components/devices/device-documents-tab"
 import { SameModelFleetCard } from "@/components/devices/same-model-fleet-card"
+import { DeviceImageCard } from "@/components/devices/device-image-card"
 import { TicketStatusBadge } from "@/components/tickets/ticket-badges"
 import { DeviceMiniQr } from "@/components/devices/device-mini-qr"
 import { AccessDenied } from "@/components/shared/access-denied"
@@ -134,139 +135,146 @@ async function DeviceDetailContent({ deviceId }: { deviceId: string }) {
         limitationsNote={device.statusLimitationsNote}
       />
 
-      {/* Tabbed Navigation */}
+      {/* Tabbed Navigation — single-row scrollable, hidden scrollbar */}
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="flex flex-wrap h-auto p-1 gap-1">
-          <TabsTrigger value="overview">{t('detail.overview')}</TabsTrigger>
-          {showTechnical && <TabsTrigger value="technical">{t('detail.technicalSpecs')}</TabsTrigger>}
-          <TabsTrigger value="tickets" className="gap-1.5">
-            <Ticket className="w-3.5 h-3.5" />
-            {t('detail.tickets')} ({allTickets.length})
-          </TabsTrigger>
-          {showMaintenance && (
-            <TabsTrigger value="maintenance" className="gap-1.5">
-              <Wrench className="w-3.5 h-3.5" />
-              {t('detail.maintenance')} ({maintenanceTasks.length})
+        <div className="overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <TabsList className="inline-flex flex-nowrap w-max min-w-full sm:min-w-0 justify-start h-auto p-1 gap-1">
+            <TabsTrigger value="overview" className="whitespace-nowrap shrink-0">{t('detail.overview')}</TabsTrigger>
+            {showTechnical && <TabsTrigger value="technical" className="whitespace-nowrap shrink-0">{t('detail.technicalSpecs')}</TabsTrigger>}
+            <TabsTrigger value="tickets" className="gap-1.5 whitespace-nowrap shrink-0">
+              <Ticket className="w-3.5 h-3.5" />
+              {t('detail.tickets')} ({allTickets.length})
             </TabsTrigger>
-          )}
-          {showSignatures && (
-            <TabsTrigger value="signatures" className="gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {t('detail.signatures')} ({signedActivitiesCount})
-            </TabsTrigger>
-          )}
-          {showStatusHistory && <TabsTrigger value="status-history">{t('detail.statusHistory')}</TabsTrigger>}
-          {showLocationHistory && <TabsTrigger value="location-history">{t('detail.locationHistory')}</TabsTrigger>}
-          {showDocuments && (
-            <TabsTrigger value="documents" className="gap-1.5">
-              <FileText className="w-3.5 h-3.5" />
-              {t('detail.documents')} ({documents.length})
-            </TabsTrigger>
-          )}
-        </TabsList>
+            {showMaintenance && (
+              <TabsTrigger value="maintenance" className="gap-1.5 whitespace-nowrap shrink-0">
+                <Wrench className="w-3.5 h-3.5" />
+                {t('detail.maintenance')} ({maintenanceTasks.length})
+              </TabsTrigger>
+            )}
+            {showSignatures && (
+              <TabsTrigger value="signatures" className="gap-1.5 whitespace-nowrap shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {t('detail.signatures')} ({signedActivitiesCount})
+              </TabsTrigger>
+            )}
+            {showStatusHistory && <TabsTrigger value="status-history" className="whitespace-nowrap shrink-0">{t('detail.statusHistory')}</TabsTrigger>}
+            {showLocationHistory && <TabsTrigger value="location-history" className="whitespace-nowrap shrink-0">{t('detail.locationHistory')}</TabsTrigger>}
+            {showDocuments && (
+              <TabsTrigger value="documents" className="gap-1.5 whitespace-nowrap shrink-0">
+                <FileText className="w-3.5 h-3.5" />
+                {t('detail.documents')} ({documents.length})
+              </TabsTrigger>
+            )}
+          </TabsList>
+        </div>
 
         {/* 1. Overview Tab */}
         <TabsContent value="overview" className="space-y-6">
-          <div className="grid gap-6 md:grid-cols-2">
-            {/* Identity Card */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">{t('detail.identity')}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm">
-                {qrLabel && (
-                  <DeviceMiniQr
-                    deviceId={device.id}
-                    opaqueReference={qrLabel.opaqueReference}
-                    assetNumber={device.assetNumber}
-                    deviceName={device.name}
-                  />
-                )}
+          <div className="grid gap-6 lg:grid-cols-12 items-start">
+            {/* Left Column (sticky on desktop): Photo Card + Mini QR */}
+            <div className="space-y-4 lg:col-span-5 lg:sticky lg:top-20">
+              <DeviceImageCard
+                deviceId={device.id}
+                deviceName={device.name}
+                assetNumber={device.assetNumber}
+                serialNumber={device.serialNumber}
+                statusCode={device.currentStatusCode}
+                deviceModelId={device.deviceModelId}
+                modelName={(device as any).deviceModel?.modelName || device.modelNameFree || null}
+                photo={profile?.photo || null}
+                canEdit={allowedActions.includes("edit")}
+              />
 
-                <div className="grid gap-3 pt-1">
-                  <div className="flex justify-between">
+              {qrLabel && (
+                <Card>
+                  <CardContent className="p-3">
+                    <DeviceMiniQr
+                      deviceId={device.id}
+                      opaqueReference={qrLabel.opaqueReference}
+                      assetNumber={device.assetNumber}
+                      deviceName={device.name}
+                    />
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+
+            {/* Right Column: Identity + Location & Assignment */}
+            <div className="space-y-6 lg:col-span-7">
+              {/* Identity Card — balanced 3x2 grid + compact status/risk badge strip */}
+              <Card>
+                <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <CardTitle className="text-base">{t('detail.identity')}</CardTitle>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <DeviceStatusBadge status={device.currentStatusCode} />
+                    <CriticalityBadge level={device.criticalityLevel} />
+                    <RiskClassBadge classification={device.riskClassification} />
+                  </div>
+                </CardHeader>
+                <CardContent className="grid gap-x-6 gap-y-3 sm:grid-cols-2 text-sm">
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
                     <span className="text-muted-foreground">{t('detail.internalCode')}</span>
                     <span className="font-mono font-medium">{device.internalCode}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
                     <span className="text-muted-foreground">{t('detail.assetNumber')}</span>
                     <span className="font-mono font-medium">{device.assetNumber}</span>
                   </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.serialNumber')}</span>
-                  <span>{device.serialNumber || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.category')}</span>
-                  <span>{(device as any).deviceCategory?.name || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.manufacturer')}</span>
-                  <span>{(device as any).manufacturer?.name || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.model')}</span>
-                  <span>{(device as any).deviceModel?.modelName || device.modelNameFree || "—"}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">{t('detail.status')}</span>
-                  <DeviceStatusBadge status={device.currentStatusCode} />
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">{t('detail.criticality')}</span>
-                  <CriticalityBadge level={device.criticalityLevel} />
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">{t('detail.riskClass')}</span>
-                  <RiskClassBadge classification={device.riskClassification} />
-                </div>
-              </div>
-            </CardContent>
-            </Card>
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.serialNumber')}</span>
+                    <span className="font-mono">{device.serialNumber || "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.category')}</span>
+                    <span>{(device as any).deviceCategory?.name || "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 sm:pb-0 pb-2 sm:border-b-0 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.manufacturer')}</span>
+                    <span>{(device as any).manufacturer?.name || "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">{t('detail.model')}</span>
+                    <span>{(device as any).deviceModel?.modelName || device.modelNameFree || "—"}</span>
+                  </div>
+                </CardContent>
+              </Card>
 
-            {/* Location & Assignment Card */}
-            <Card>
-              <CardHeader><CardTitle className="text-base">{t('detail.locationAssignment')}</CardTitle></CardHeader>
-              <CardContent className="grid gap-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.organization')}</span>
-                  <span>{(device as any).organization?.name || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.hospital')}</span>
-                  <span>{(device as any).hospital?.name || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.department')}</span>
-                  <span>{(device as any).department?.name || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.locationRoom')}</span>
-                  <span>{(device as any).location?.name || device.exactLocationDescription || "—"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t('detail.assignedEngineer')}</span>
-                  <span>{(device as any).assignedEngineer?.fullName || t('detail.unassigned')}</span>
-                </div>
-                {qrLabel && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">{t('detail.qrReference')}</span>
-                    <Link
-                      href={`/devices/${device.id}/qr`}
-                      className="font-mono text-xs text-primary hover:underline"
-                    >
-                      {qrLabel.opaqueReference}
-                    </Link>
+              {/* Location & Assignment Card — clean 3x2 grid without duplicate QR reference */}
+              <Card>
+                <CardHeader className="pb-3"><CardTitle className="text-base">{t('detail.locationAssignment')}</CardTitle></CardHeader>
+                <CardContent className="grid gap-x-6 gap-y-3 sm:grid-cols-2 text-sm">
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.organization')}</span>
+                    <span className="truncate">{(device as any).organization?.name || "—"}</span>
                   </div>
-                )}
-                {device.nextPmDueDate && (
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.hospital')}</span>
+                    <span className="truncate">{(device as any).hospital?.name || "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.department')}</span>
+                    <span className="truncate">{(device as any).department?.name || "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 pb-2 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.locationRoom')}</span>
+                    <span className="truncate">{(device as any).location?.name || device.exactLocationDescription || "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 sm:pb-0 pb-2 sm:border-b-0 border-b border-border/50">
+                    <span className="text-muted-foreground">{t('detail.assignedEngineer')}</span>
+                    <span>{(device as any).assignedEngineer?.fullName || t('detail.unassigned')}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">{t('detail.nextPmDue')}</span>
-                    <span className="font-medium">{new Date(device.nextPmDueDate).toLocaleDateString()}</span>
+                    <span className={device.nextPmDueDate ? "font-medium" : "text-muted-foreground"}>
+                      {device.nextPmDueDate ? new Date(device.nextPmDueDate).toLocaleDateString() : "—"}
+                    </span>
                   </div>
-                )}
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
 
             {/* Purchase & Warranty Card (hidden from clinical staff) */}
             {(showTechnical || profile?.profileLevel === 'admin') && (

@@ -26,10 +26,10 @@ const mockActor = {
 } as unknown as SessionUser;
 
 describe('built-in read-only tool bridge', () => {
-  it('exposes all 14 read-only tools with provider-safe names and zero write tools', () => {
+  it('exposes all 16 read-only tools with provider-safe names and zero write tools', () => {
     const entries = prepareBuiltinReadTools();
     expect(entries.map((e) => e.llmTool.name)).toEqual(BUILTIN_READ_TOOL_NAMES);
-    expect(entries).toHaveLength(14);
+    expect(entries).toHaveLength(16);
 
     for (const entry of entries) {
       expect(entry.llmTool.name).toMatch(PROVIDER_TOOL_NAME_RE);
@@ -178,7 +178,7 @@ describe('runModelWithTools with built-in read tools', () => {
       emit: (s) => emitted.push(s),
     });
 
-    expect(executeSpy).toHaveBeenCalledWith({ statusCode: 'waiting_for_parts', limit: 10 }, mockActor);
+    expect(executeSpy).toHaveBeenCalledWith({ statusCode: 'waiting_for_parts', limit: 10, offset: 0 }, mockActor);
     expect(result.toolCallsExecuted).toBe(1);
     expect(result.content).toContain('Patient Monitor IntelliVue');
 

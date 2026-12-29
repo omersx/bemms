@@ -16,6 +16,7 @@ export const deviceImportRowSchema = z.object({
   installationDate: z.string().optional().default(''),
   warrantyStartDate: z.string().optional().default(''),
   warrantyEndDate: z.string().optional().default(''),
+  imageFile: z.string().optional().default(''),
 });
 
 export type DeviceImportRow = z.infer<typeof deviceImportRowSchema>;

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { DeviceStatusBadge, CriticalityBadge } from '@/components/devices/device-badges';
 import { TicketStatusBadge, TicketPriorityBadge } from '@/components/tickets/ticket-badges';
 import { LocationManager } from './location-manager';
+import { DeviceTypeGroupDrawer } from './device-type-group-drawer';
 import {
   Monitor,
   Ticket,
@@ -87,12 +88,13 @@ export function DepartmentDetailView({
   const DeptIcon = visual.icon;
 
   const [activeTab, setActiveTab] = useState<'devices' | 'tickets' | 'locations'>('devices');
-  const [deviceViewMode, setDeviceViewMode] = useState<'all' | 'bed' | 'type' | 'model'>('all');
+  const [deviceViewMode, setDeviceViewMode] = useState<'all' | 'bed' | 'type' | 'model'>('type');
   const [deviceSearch, setDeviceSearch] = useState('');
   const [deviceStatusFilter, setDeviceStatusFilter] = useState<string>('all');
   const [deviceCategoryFilter, setDeviceCategoryFilter] = useState<string>('');
   const [locationFilterId, setLocationFilterId] = useState<string>('');
   const [ticketSearch, setTicketSearch] = useState('');
+  const [openTypeKey, setOpenTypeKey] = useState<string | null>(null);
 
   const categoryOptions = useMemo(() => {
     const counts = new Map<string, { id: string; name: string; count: number }>();
@@ -501,8 +503,19 @@ export function DepartmentDetailView({
                 </button>
               </div>
 
-              {/* Simple 4-way View Switcher */}
-              <div className="inline-flex items-center p-1 rounded-lg bg-muted/70 border text-xs shrink-0 overflow-x-auto max-w-full">
+              {/* Simple 4-way View Switcher (By Type grouped cards is default) */}
+              <div className="inline-flex items-center p-1 rounded-lg bg-muted/70 border text-xs shrink-0 overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <button
+                  type="button"
+                  onClick={() => setDeviceViewMode('type')}
+                  className={cn(
+                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors',
+                    deviceViewMode === 'type' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>By Type</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setDeviceViewMode('all')}
@@ -524,17 +537,6 @@ export function DepartmentDetailView({
                 >
                   <BedDouble className="w-3.5 h-3.5" />
                   <span>By Bed</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeviceViewMode('type')}
-                  className={cn(
-                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors',
-                    deviceViewMode === 'type' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <Monitor className="w-3.5 h-3.5" />
-                  <span>By Type</span>
                 </button>
                 <button
                   type="button"
@@ -612,74 +614,123 @@ export function DepartmentDetailView({
               })}
             </div>
           ) : deviceViewMode === 'type' ? (
-            <div className="space-y-4">
-              {devicesByType.map(([key, group]) => {
-                const opCount = group.items.filter((d) => d.currentStatusCode === 'operational').length;
-                const issueCount = group.items.filter((d) => ATTENTION_STATUSES.includes(d.currentStatusCode)).length;
-                const brandCount = new Set(group.items.map((d) => d.manufacturer?.id || d.manufacturer?.name || 'unknown')).size;
-                return (
-                  <Card key={key} className="overflow-hidden">
-                    <div className="px-4 py-2.5 bg-muted/40 border-b flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Monitor className="w-4 h-4 text-primary shrink-0" />
-                        <span className="font-semibold text-sm">{group.name}</span>
-                        {brandCount > 1 && (
-                          <Badge variant="outline" className="text-[10px] font-normal">
-                            {brandCount} brands
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Badge variant="secondary" className="text-[11px]">
-                          {group.items.length} {group.items.length === 1 ? 'unit' : 'units'}
-                        </Badge>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">{opCount} OK</span>
-                        {issueCount > 0 && (
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">{issueCount} Down</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="divide-y">
-                      {group.items.map((device) => {
-                        const modelLabel = getDeviceModelLabel(device);
-                        return (
-                          <Link
-                            key={device.id}
-                            href={`/devices/${device.id}`}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 hover:bg-muted/40 transition-colors"
-                          >
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="font-mono font-semibold text-primary">
-                                  {device.assetNumber || device.internalCode}
-                                </span>
-                                <span className="font-medium text-foreground">
-                                  {device.manufacturer?.name || 'Unknown Mfg'}
-                                  {modelLabel ? ` • ${modelLabel}` : ''}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                <span className="flex items-center gap-1">
-                                  <MapPin className="w-3 h-3" />
-                                  {getDeviceLocationLabel(device)}
-                                </span>
-                                {device.serialNumber && (
-                                  <span className="font-mono">S/N: {device.serialNumber}</span>
-                                )}
-                              </div>
+            deviceSearch.trim() || deviceStatusFilter === 'issues' ? (
+              // Auto-show matching individual units when searching or viewing broken devices
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredDevices.map(renderDeviceCard)}
+              </div>
+            ) : (
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {devicesByType.map(([key, group]) => {
+                  // Single-unit categories stay as a direct 1-click device card
+                  if (group.items.length === 1) {
+                    return renderDeviceCard(group.items[0]);
+                  }
+
+                  const opCount = group.items.filter((d) => d.currentStatusCode === 'operational').length;
+                  const issueCount = group.items.filter((d) => ATTENTION_STATUSES.includes(d.currentStatusCode)).length;
+                  const brandNames = Array.from(
+                    new Set(group.items.map((d) => d.manufacturer?.name).filter(Boolean) as string[]),
+                  );
+                  const modelNames = Array.from(
+                    new Set(group.items.map((d) => getDeviceModelLabel(d)).filter(Boolean)),
+                  );
+                  const locationNames = Array.from(
+                    new Set(group.items.map((d) => getDeviceLocationLabel(d)).filter(Boolean)),
+                  );
+
+                  const brandSummary =
+                    brandNames.length > 1
+                      ? `${brandNames.slice(0, 2).join(', ')}${brandNames.length > 2 ? ` +${brandNames.length - 2} more` : ''}`
+                      : brandNames.length === 1 && modelNames.length === 1
+                        ? `${brandNames[0]} • ${modelNames[0]}`
+                        : brandNames.length === 1
+                          ? `${brandNames[0]}${modelNames.length > 1 ? ` · ${modelNames.length} models` : ''}`
+                          : 'Mixed units';
+
+                  const locationSummary =
+                    locationNames.length === 1
+                      ? locationNames[0]
+                      : `${locationNames.length} rooms / beds`;
+
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setOpenTypeKey(key)}
+                      className="group relative w-full h-full text-start focus:outline-none pb-1.5"
+                    >
+                      {/* Subtle stacked card edge showing multiple units inside */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-x-2.5 bottom-0 top-2.5 rounded-xl border bg-muted/40 transition-transform duration-200 group-hover:translate-y-0.5"
+                      />
+                      <Card className="relative h-full border transition-all duration-200 group-hover:shadow-md group-hover:border-primary/45 group-active:scale-[0.99] cursor-pointer">
+                        <CardContent className="p-4 space-y-3">
+                          {/* Top row: Total Units + Brand count + Status summary */}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="secondary" className="font-mono text-xs font-semibold text-primary">
+                                {group.items.length} units
+                              </Badge>
+                              {brandNames.length > 1 && (
+                                <Badge variant="outline" className="text-[11px] font-normal">
+                                  {brandNames.length} brands
+                                </Badge>
+                              )}
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <DeviceStatusBadge status={device.currentStatusCode} />
-                              <ChevronRight className="w-4 h-4 text-muted-foreground rtl:rotate-180" />
+                            <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-medium">
+                              {issueCount > 0 ? (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/50 text-amber-600 dark:text-amber-400 text-[11px]"
+                                >
+                                  {issueCount} Down
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400 text-[11px]"
+                                >
+                                  {opCount} OK
+                                </Badge>
+                              )}
                             </div>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
+                          </div>
+
+                          {/* Category Name & Brand/Model Summary */}
+                          <div className="space-y-0.5">
+                            <h4 className="font-semibold text-sm leading-snug group-hover:text-primary transition-colors line-clamp-1">
+                              {group.name}
+                            </h4>
+                            <p className="text-xs text-muted-foreground line-clamp-1">
+                              {brandSummary}
+                            </p>
+                            {issueCount > 0 && (
+                              <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                                {opCount} Operational · {issueCount} need attention
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Bottom row: Location summary + View all hint */}
+                          <div className="flex items-center justify-between text-xs pt-2 border-t text-muted-foreground gap-2">
+                            <span className="truncate flex items-center gap-1 min-w-0">
+                              <MapPin className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{locationSummary}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-primary font-medium shrink-0">
+                              View {group.items.length}
+                              <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 rtl:rotate-180 transition-transform" />
+                            </span>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </button>
+                  );
+                })}
+              </div>
+            )
           ) : (
             <div className="space-y-4">
               {devicesByModel.map(([key, group]) => {
@@ -823,6 +874,23 @@ export function DepartmentDetailView({
           />
         </TabsContent>
       </Tabs>
+
+      {/* Slide-over Drawer for Stacked Category Cards */}
+      {(() => {
+        const selectedGroup = openTypeKey ? devicesByType.find(([k]) => k === openTypeKey) : null;
+        return (
+          <DeviceTypeGroupDrawer
+            open={Boolean(selectedGroup)}
+            onOpenChange={(next) => { if (!next) setOpenTypeKey(null); }}
+            categoryKey={selectedGroup?.[0] || ''}
+            categoryName={selectedGroup?.[1].name || ''}
+            departmentName={department.name}
+            devices={selectedGroup?.[1].items || []}
+            canAddDevice={canAddDevice}
+            addDeviceHref={addDeviceHref}
+          />
+        );
+      })()}
     </div>
   );
 }

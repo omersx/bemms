@@ -145,6 +145,7 @@ export async function validateDeviceImport(csvContent: string): Promise<{
         installationDate: row.installation_date || row.install_date || '',
         warrantyStartDate: row.warranty_start_date || row.warranty_start || '',
         warrantyEndDate: row.warranty_end_date || row.warranty_end || '',
+        imageFile: row.image_file || row.imagefile || row.photo || row.photo_file || '',
       };
 
       const parseResult = deviceImportRowSchema.safeParse(mappedRow);
@@ -384,6 +385,9 @@ export async function executeDeviceImport(rows: DeviceImportValidationResult[]):
           installationDate: data.installationDate || null,
           warrantyStartDate: data.warrantyStartDate || null,
           warrantyEndDate: data.warrantyEndDate || null,
+          ...(data.imageFile?.trim()
+            ? { technicalSpecifications: { expectedImageFile: data.imageFile.trim() } }
+            : {}),
           currentStatusCode: 'operational',
           lifecycleStatus: 'active',
           statusChangedAt: new Date(),

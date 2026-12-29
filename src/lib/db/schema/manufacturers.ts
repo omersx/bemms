@@ -46,6 +46,7 @@ export const deviceModels = pgTable('device_models', {
   defaultRiskClassification: riskClassificationEnum('default_risk_classification'),
   defaultPmIntervalDays: integer('default_pm_interval_days'),
   specifications: text('specifications'),
+  imageStorageKey: text('image_storage_key'),
   status: refDataStatusEnum('status').default('active'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({

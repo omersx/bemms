@@ -58,7 +58,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
             'flex-1 w-full max-w-full',
             isFullBleed
               ? 'min-h-0 overflow-hidden p-0'
-              : 'overflow-x-hidden p-3 sm:p-4 md:p-6 pb-24 md:pb-6',
+              : 'overflow-x-clip p-3 sm:p-4 md:p-6 pb-24 md:pb-6',
           )}
         >
           {children}

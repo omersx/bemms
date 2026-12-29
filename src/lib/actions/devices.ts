@@ -14,7 +14,7 @@ import {
   createDeviceSchema, createDevicesBatchSchema, updateDeviceSchema, transferDeviceSchema,
   changeDeviceStatusSchema, decommissionDeviceSchema,
 } from '@/lib/validators/devices';
-import { eq, desc, and, or, ilike, sql, inArray, ne } from 'drizzle-orm';
+import { eq, desc, and, or, ilike, sql, inArray, ne, isNull } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
 function generateOpaqueReference(): string {
@@ -1137,11 +1137,19 @@ export async function getDeviceDocuments(deviceId: string) {
 
 export type DeviceProfileLevel = 'staff' | 'department_manager' | 'technician' | 'biomedical_engineer' | 'admin';
 
+export interface ResolvedProfilePhoto {
+  source: 'unit' | 'model';
+  url: string;
+  attachmentId?: string;
+  fileName?: string;
+}
+
 export interface RoleShapedDeviceProfile {
   device: any;
   profileLevel: DeviceProfileLevel;
   visibleSections: string[];
   allowedActions: string[];
+  photo: ResolvedProfilePhoto | null;
 }
 
 export async function getDeviceProfile(deviceId: string): Promise<{
@@ -1242,6 +1250,35 @@ export async function getDeviceProfile(deviceId: string): Promise<{
           }
         : device;
 
+    // Resolve photo: unit-specific active photo first, fallback to shared catalog model photo
+    let photo: ResolvedProfilePhoto | null = null;
+    if (db.query.deviceAttachments?.findFirst) {
+      const activePhoto = await db.query.deviceAttachments.findFirst({
+        where: and(
+          eq(deviceAttachments.deviceId, device.id),
+          eq(deviceAttachments.documentCategory, 'photo'),
+          isNull(deviceAttachments.archivedAt),
+        ),
+        orderBy: [desc(deviceAttachments.uploadedAt)],
+      });
+      if (activePhoto) {
+        photo = {
+          source: 'unit',
+          url: `/api/devices/${device.id}/photo/${activePhoto.id}?v=${encodeURIComponent(activePhoto.storageKey)}`,
+          attachmentId: activePhoto.id,
+          fileName: activePhoto.fileName,
+        };
+      }
+    }
+    if (!photo && (device as any).deviceModel?.imageStorageKey) {
+      const modelKey = (device as any).deviceModel.imageStorageKey as string;
+      photo = {
+        source: 'model',
+        url: `/api/device-models/${device.deviceModelId}/photo?v=${encodeURIComponent(modelKey)}`,
+        fileName: (device as any).deviceModel?.modelName || undefined,
+      };
+    }
+
     return {
       success: true,
       data: {
@@ -1249,6 +1286,7 @@ export async function getDeviceProfile(deviceId: string): Promise<{
         profileLevel,
         visibleSections,
         allowedActions,
+        photo,
       },
     };
   } catch (error: any) {

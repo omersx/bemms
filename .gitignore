@@ -26,6 +26,7 @@ mcp-servers.local.json
 
 # Uploads & local data
 /uploads/
+/storage/
 drizzle/
 
 # Testing & Coverage
