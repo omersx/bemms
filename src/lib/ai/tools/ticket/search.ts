@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { aliasedTable, and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
-  serviceTickets, devices, departments, hospitals, users,
+  serviceTickets, devices, deviceModels, locations, departments, hospitals, users,
 } from '@/lib/db/schema';
 import { registerTool } from '../registry';
 import { resolveUserKnowledgeScope } from '../../knowledge/scope';
@@ -45,6 +45,10 @@ interface TicketSearchResult {
     reportedImpact: string;
     deviceName: string | null;
     deviceId: string | null;
+    deviceAssetNumber: string | null;
+    deviceSerialNumber: string | null;
+    deviceModel: string | null;
+    deviceLocation: string | null;
     department: string | null;
     hospital: string | null;
     assignedEngineer: string | null;
@@ -96,6 +100,7 @@ async function executeTicketSearch(
     const triagedByUser = aliasedTable(users, 'ticket_triaged_by');
     const resolvedByUser = aliasedTable(users, 'ticket_resolved_by');
     const closedByUser = aliasedTable(users, 'ticket_closed_by');
+    const deviceLocation = aliasedTable(locations, 'ticket_device_location');
     const orderClause =
       input.sortBy === 'oldest'
         ? asc(serviceTickets.reportedAt)
@@ -120,6 +125,13 @@ async function executeTicketSearch(
         reportedImpact: serviceTickets.reportedImpact,
         deviceId: serviceTickets.deviceId,
         deviceName: devices.name,
+        deviceAssetNumber: devices.assetNumber,
+        deviceSerialNumber: devices.serialNumber,
+        deviceModelName: deviceModels.modelName,
+        deviceModelNameFree: devices.modelNameFree,
+        deviceLocationName: deviceLocation.name,
+        deviceExactLocation: devices.exactLocationDescription,
+        ticketExactLocation: serviceTickets.exactLocationDescription,
         departmentName: departments.name,
         hospitalName: hospitals.name,
         assignedEngineerName: assignedEngineerUser.fullName,
@@ -134,6 +146,8 @@ async function executeTicketSearch(
       })
       .from(serviceTickets)
       .leftJoin(devices, eq(serviceTickets.deviceId, devices.id))
+      .leftJoin(deviceModels, eq(devices.deviceModelId, deviceModels.id))
+      .leftJoin(deviceLocation, eq(devices.locationId, deviceLocation.id))
       .leftJoin(departments, eq(serviceTickets.departmentId, departments.id))
       .leftJoin(hospitals, eq(serviceTickets.hospitalId, hospitals.id))
       .leftJoin(assignedEngineerUser, eq(serviceTickets.assignedEngineerUserId, assignedEngineerUser.id))
@@ -158,6 +172,10 @@ async function executeTicketSearch(
         reportedImpact: r.reportedImpact,
         deviceName: r.deviceName,
         deviceId: r.deviceId,
+        deviceAssetNumber: r.deviceAssetNumber ?? null,
+        deviceSerialNumber: r.deviceSerialNumber ?? null,
+        deviceModel: r.deviceModelName || r.deviceModelNameFree || null,
+        deviceLocation: r.deviceLocationName || r.deviceExactLocation || r.ticketExactLocation || null,
         department: r.departmentName,
         hospital: r.hospitalName,
         assignedEngineer: r.assignedEngineerName,
@@ -192,7 +210,9 @@ const ticketSearchTool: ToolDefinition<TicketSearchInput, TicketSearchResult> = 
   name: 'ticket.search',
   description:
     'Search helpdesk service tickets by text, status, priority, type, device, department, assigned engineer, or date range. ' +
-    'Supports sorting (newest/oldest), pagination (limit up to 50 + offset), and returns totalMatching/truncated plus full actor attribution (reportedBy, triagedBy, assignedEngineer, resolvedBy, closedBy).',
+    'Supports sorting (newest/oldest), pagination (limit up to 50 + offset), and returns totalMatching/truncated, ' +
+    'unit identity (deviceAssetNumber, deviceSerialNumber, deviceModel, deviceLocation), and full actor attribution ' +
+    '(reportedBy, triagedBy, assignedEngineer, resolvedBy, closedBy).',
   category: 'read',
   inputSchema,
   requiresApproval: false,

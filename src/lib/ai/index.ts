@@ -182,6 +182,7 @@ export {
 import './tools/knowledge/search-cases';
 import './tools/device/search';
 import './tools/device/history';
+import './tools/device/fleet-summary';
 import './tools/maintenance/search';
 import './tools/maintenance/overdue';
 import './tools/maintenance/records';
@@ -190,6 +191,7 @@ import './tools/engineer/activity';
 import './tools/ticket/search';
 import './tools/ticket/stats';
 import './tools/department/list';
+import './tools/location/list';
 import './tools/document/search';
 import './tools/document/get';
 import './tools/document/list';

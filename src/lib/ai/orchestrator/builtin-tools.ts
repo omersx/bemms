@@ -18,9 +18,11 @@ import type { ExtraModelToolEntry } from './tool-loop';
 // Ensure all built-in read-only tools are registered even when imported directly
 import '../tools/device/search';
 import '../tools/device/history';
+import '../tools/device/fleet-summary';
 import '../tools/ticket/search';
 import '../tools/ticket/stats';
 import '../tools/department/list';
+import '../tools/location/list';
 import '../tools/maintenance/search';
 import '../tools/maintenance/overdue';
 import '../tools/maintenance/records';
@@ -50,7 +52,9 @@ const BUILTIN_READ_TOOL_SPECS: BuiltinToolSpec[] = [
         text: {
           type: 'string',
           description:
-            'Optional search text matched against device name, internal code, asset number, or serial number. Omit to list devices by filters or all active devices.',
+            'Optional search text matched against device name, internal code, asset number, serial number, ' +
+            'brand/manufacturer, model, category, or room/bed/location (e.g., "ICU Bed 01", "MX750", "Mindray"). ' +
+            'Omit to list devices by filters or all active devices.',
         },
         statusCode: {
           type: 'string',
@@ -69,19 +73,33 @@ const BUILTIN_READ_TOOL_SPECS: BuiltinToolSpec[] = [
           type: 'string',
           description: 'Optional hospital UUID filter.',
         },
+        locationId: {
+          type: 'string',
+          description: 'Optional room/bay/bed location UUID filter (get IDs from location_list).',
+        },
         manufacturerId: {
           type: 'string',
           description: 'Optional manufacturer UUID filter.',
+        },
+        deviceModelId: {
+          type: 'string',
+          description: 'Optional catalog device model UUID filter.',
         },
         deviceCategoryId: {
           type: 'string',
           description: 'Optional device category UUID filter.',
         },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 10000,
+          description: 'Number of matching devices to skip for pagination (default 0).',
+        },
         limit: {
           type: 'integer',
           minimum: 1,
-          maximum: 20,
-          description: 'Maximum number of devices to return (default 10, max 20).',
+          maximum: 50,
+          description: 'Maximum number of devices to return (default 10, max 50).',
         },
       },
       additionalProperties: false,
@@ -225,6 +243,57 @@ const BUILTIN_READ_TOOL_SPECS: BuiltinToolSpec[] = [
     },
   },
   {
+    llmName: 'device_fleet_summary',
+    registryName: 'device.fleet_summary',
+    parameters: {
+      type: 'object',
+      properties: {
+        groupBy: {
+          type: 'string',
+          enum: ['model', 'category', 'brand', 'location'],
+          description:
+            'Grouping dimension: "model" (identical multi-unit fleets), "category" (mixed-brand device types), ' +
+            '"brand" (manufacturer share), or "location" (bed/bay/room load). Default "model".',
+        },
+        hospitalId: {
+          type: 'string',
+          description: 'Optional hospital UUID filter.',
+        },
+        departmentId: {
+          type: 'string',
+          description: 'Optional department UUID filter.',
+        },
+        deviceCategoryId: {
+          type: 'string',
+          description: 'Optional device category UUID filter.',
+        },
+        manufacturerId: {
+          type: 'string',
+          description: 'Optional manufacturer UUID filter.',
+        },
+        deviceModelId: {
+          type: 'string',
+          description: 'Optional device model UUID filter.',
+        },
+        locationId: {
+          type: 'string',
+          description: 'Optional room/bay/bed location UUID filter.',
+        },
+        statusCode: {
+          type: 'string',
+          description: 'Optional device status filter.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 50,
+          description: 'Maximum number of groups to return (default 20, max 50).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     llmName: 'department_list',
     registryName: 'department.list',
     parameters: {
@@ -244,6 +313,44 @@ const BUILTIN_READ_TOOL_SPECS: BuiltinToolSpec[] = [
           minimum: 1,
           maximum: 100,
           description: 'Maximum number of departments to return (default 50).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    llmName: 'location_list',
+    registryName: 'location.list',
+    parameters: {
+      type: 'object',
+      properties: {
+        hospitalId: {
+          type: 'string',
+          description: 'Optional hospital UUID filter.',
+        },
+        departmentId: {
+          type: 'string',
+          description: 'Optional department UUID filter.',
+        },
+        locationType: {
+          type: 'string',
+          enum: ['building', 'floor', 'room', 'bay', 'bed', 'area', 'workshop', 'store', 'other'],
+          description: 'Optional location type filter (e.g., "bed", "bay", "room").',
+        },
+        text: {
+          type: 'string',
+          description: 'Optional name or code search text (e.g., "Bed 01").',
+        },
+        status: {
+          type: 'string',
+          enum: ['active', 'inactive', 'archived'],
+          description: 'Location status filter (default "active").',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Maximum number of locations to return (default 50, max 100).',
         },
       },
       additionalProperties: false,
@@ -578,6 +685,9 @@ export function buildBuiltinToolsSystemPromptSection(entries: ExtraModelToolEntr
     '- For broad listings (e.g., "list devices", "show tickets", "devices waiting for parts"), omit `text` or pass only a specific filter like `statusCode`.',
     '- For latest ticket across the hospital: call `ticket_search({ limit: 1, sortBy: "newest" })`.',
     '- For latest or all tickets in a specific department (e.g. Emergency, Radiology): call `department_list` first to find the department UUID, then call `ticket_search({ departmentId, limit: 1 })` (for latest) or `ticket_search({ departmentId, limit: 50 })` (for all). If `truncated` is true, state `"Showing X of Y total tickets"` and offer to load more with `offset`.',
+    '- For rooms/beds/stations ("what beds are in ICU?", "what is on ICU Bed 01?"): call `location_list` to list stations and device counts, or `device_search({ text: "ICU Bed 01" })` / `device_search({ locationId })` to inspect exact units at a bed.',
+    '- For fleet counts and identical vs. mixed-brand breakdowns ("how many Patient Monitors?", "group ICU devices by model/brand/category/bed"): ALWAYS call `device_fleet_summary` (`groupBy: "model" | "category" | "brand" | "location"`). Never estimate counts from paginated `device_search` rows.',
+    '- When reporting tickets or devices where multiple units share the same name/model, always include `assetNumber`, `serialNumber`, `model`, and `location` (bed/room) so units are never confused.',
     '- For a specific device\'s latest ticket, maintenance, or history: call `device_search` first to get its UUID, then call `ticket_search({ deviceId })`, `maintenance_search({ deviceId })`, `maintenance_records({ deviceId })`, and/or `device_history({ deviceId })`.',
     '- For who made, triaged, was assigned, resolved, or closed a ticket: call `ticket_search` and report `reportedBy`, `triagedBy`, `assignedEngineer`, `resolvedBy`, and `closedBy` distinctly (never conflate assignee with resolver).',
     '- For who performed or signed maintenance on a device: call `device_search` → `maintenance_records({ deviceId })` (plus `maintenance_search({ deviceId })` for assigned tasks).',
