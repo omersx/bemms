@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AgentStepCard, formatStepDuration, formatToolLabel } from './AgentStepCard';
@@ -70,6 +71,7 @@ export function AgentStepFeed({
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const startRef = useRef<number>(Date.now());
   const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const t = useTranslations('copilot');
 
   const isRunningTrace = isStreaming && !hasText;
 
@@ -92,14 +94,14 @@ export function AgentStepFeed({
     const tools = collapsed.filter((s) => s.type === 'tool_end' || s.type === 'tool_start').length;
     const last = collapsed[collapsed.length - 1];
 
-    let label = 'Thinking…';
+    let label = t('activity.thinking');
     if (last) {
       switch (last.type) {
         case 'tool_start':
-          label = last.description || `Running ${formatToolLabel(last.tool)}…`;
+          label = last.description || formatToolLabel(last.tool);
           break;
         case 'tool_end':
-          label = `Reviewed ${formatToolLabel(last.tool)}`;
+          label = t('activity.reviewed', { tool: formatToolLabel(last.tool) });
           break;
         case 'analyzing':
           label = last.message;
@@ -108,13 +110,13 @@ export function AgentStepFeed({
           label = last.message;
           break;
         case 'agent_delegation':
-          label = `Delegating to ${last.agentName}…`;
+          label = t('activity.delegatingTo', { agentName: last.agentName });
           break;
         case 'agent_result':
-          label = `${last.agentName} finished`;
+          label = t('activity.agentFinished', { agentName: last.agentName });
           break;
         case 'scope_resolved':
-          label = 'Thinking…';
+          label = t('activity.thinking');
           break;
       }
     }
@@ -126,7 +128,7 @@ export function AgentStepFeed({
       toolCount: tools,
       activeLabel: label,
     };
-  }, [steps]);
+  }, [steps, t]);
 
   const isExpanded = userExpanded ?? false;
 
@@ -134,12 +136,12 @@ export function AgentStepFeed({
   const durationMs = latencyMs ?? (elapsedMs > 0 ? elapsedMs : 0);
   const doneParts: string[] = [];
   if (durationMs >= 1000) {
-    doneParts.push(`Thought for ${formatStepDuration(durationMs)}`);
+    doneParts.push(t('activity.thoughtFor', { duration: formatStepDuration(durationMs) }));
   } else {
-    doneParts.push('Thought');
+    doneParts.push(t('activity.thought'));
   }
   if (toolCount > 0) {
-    doneParts.push(`${toolCount} tool${toolCount > 1 ? 's' : ''}`);
+    doneParts.push(t('activity.toolsCount', { count: toolCount }));
   }
   const doneSummary = doneParts.join(' · ');
 
@@ -164,9 +166,9 @@ export function AgentStepFeed({
           className="inline-flex max-w-full items-center gap-2 py-1 pe-2 text-xs text-muted-foreground"
         >
           <TypingDots />
-          <span className="truncate font-medium text-foreground/80">Thinking</span>
+          <span className="truncate font-medium text-foreground/80">{t('activity.thinking')}</span>
           {elapsedMs >= 1000 && (
-            <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">
+            <span dir="ltr" className="shrink-0 font-mono text-[10px] text-muted-foreground/70">
               {formatStepDuration(elapsedMs)}
             </span>
           )}
@@ -204,13 +206,13 @@ export function AgentStepFeed({
             )}
 
             {isRunningTrace && elapsedMs >= 1000 && (
-              <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">
+              <span dir="ltr" className="shrink-0 font-mono text-[10px] text-muted-foreground/70">
                 {formatStepDuration(elapsedMs)}
               </span>
             )}
 
             <span className="shrink-0 text-muted-foreground/60 group-hover:text-foreground transition-colors">
-              {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3 rtl:rotate-180" />}
             </span>
           </button>
 

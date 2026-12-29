@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import {
   Brain,
@@ -36,7 +37,8 @@ interface AgentStepCardProps {
 
 export function AgentStepCard({ step, isActive }: AgentStepCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const config = getStepConfig(step, isActive);
+  const t = useTranslations('copilot');
+  const config = getStepConfig(step, t, isActive);
 
   if (!config) return null;
 
@@ -86,20 +88,20 @@ export function AgentStepCard({ step, isActive }: AgentStepCardProps) {
             )}
 
             {config.badge && (
-              <span className="rounded bg-muted px-1 py-0 text-[10px] font-mono text-muted-foreground shrink-0">
+              <span dir="ltr" className="rounded bg-muted px-1 py-0 text-[10px] font-mono text-muted-foreground shrink-0">
                 {config.badge}
               </span>
             )}
 
             {config.duration && (
-              <span className="text-[10px] font-mono text-muted-foreground/80 ms-auto shrink-0">
+              <span dir="ltr" className="text-[10px] font-mono text-muted-foreground/80 ms-auto shrink-0">
                 {config.duration}
               </span>
             )}
 
             {hasDetails && (
               <span className="text-muted-foreground/70 group-hover:text-foreground transition-colors shrink-0">
-                {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3 rtl:rotate-180" />}
               </span>
             )}
           </div>
@@ -107,7 +109,7 @@ export function AgentStepCard({ step, isActive }: AgentStepCardProps) {
       </div>
 
       {isExpanded && config.details && (
-        <div className="mt-1.5 ms-5 rounded-md border border-border/60 bg-background/60 p-2 text-[11px] font-mono text-muted-foreground overflow-x-auto max-h-40 overflow-y-auto">
+        <div dir="ltr" className="mt-1.5 ms-5 rounded-md border border-border/60 bg-background/60 p-2 text-[11px] font-mono text-muted-foreground overflow-x-auto max-h-40 overflow-y-auto text-left">
           <pre className="whitespace-pre-wrap break-all">{config.details}</pre>
         </div>
       )}
@@ -127,7 +129,11 @@ interface StepConfig {
   details?: string;
 }
 
-function getStepConfig(step: AgentStep, isActive?: boolean): StepConfig | null {
+function getStepConfig(
+  step: AgentStep,
+  t: ReturnType<typeof useTranslations<'copilot'>>,
+  isActive?: boolean,
+): StepConfig | null {
   switch (step.type) {
     case 'thinking':
       return {
@@ -140,7 +146,7 @@ function getStepConfig(step: AgentStep, isActive?: boolean): StepConfig | null {
       return {
         icon: <Shield className="h-3 w-3" />,
         iconClass: 'text-muted-foreground',
-        label: 'Scope',
+        label: t('activity.scope'),
         summary: step.scope,
       };
 
@@ -186,7 +192,7 @@ function getStepConfig(step: AgentStep, isActive?: boolean): StepConfig | null {
       return {
         icon: <XCircle className="h-3.5 w-3.5" />,
         iconClass: 'text-destructive',
-        label: 'Error',
+        label: t('activity.error'),
         summary: step.message,
       };
 
@@ -194,7 +200,7 @@ function getStepConfig(step: AgentStep, isActive?: boolean): StepConfig | null {
       return {
         icon: isActive ? <Loader2 className="h-3 w-3 animate-spin" /> : <Users className="h-3 w-3" />,
         iconClass: 'text-muted-foreground',
-        label: `Delegating to ${step.agentName}`,
+        label: t('activity.delegatingTo', { agentName: step.agentName }),
         summary: step.reason,
       };
 
@@ -205,7 +211,7 @@ function getStepConfig(step: AgentStep, isActive?: boolean): StepConfig | null {
         label: step.agentName,
         summary: step.summary,
         duration: step.durationMs > 0 ? formatStepDuration(step.durationMs) : undefined,
-        details: step.toolsUsed.length > 0 ? `Tools used: ${step.toolsUsed.join(', ')}` : undefined,
+        details: step.toolsUsed.length > 0 ? t('activity.toolsUsed', { tools: step.toolsUsed.join(', ') }) : undefined,
       };
 
     case 'session_resolved':

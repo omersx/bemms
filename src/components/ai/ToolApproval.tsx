@@ -15,6 +15,7 @@
  */
 
 import { useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import {
   ClipboardCheck,
@@ -54,6 +55,8 @@ export function ToolApproval({
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const t = useTranslations('copilot');
+  const locale = useLocale();
 
   const isExpired = new Date(expiresAt) < new Date();
   const isResolved = ['approved', 'rejected', 'error'].includes(status);
@@ -76,7 +79,7 @@ export function ToolApproval({
           | undefined;
 
         if (approvalResult?.status === 'failed') {
-          const errMsg = approvalResult.error || 'Approved action failed during execution';
+          const errMsg = approvalResult.error || t('approval.failedExecution');
           setStatus('error');
           setErrorMessage(errMsg);
           onResolved?.({ decision: 'approved', error: errMsg });
@@ -92,12 +95,12 @@ export function ToolApproval({
         onResolved?.({ decision: 'approved' });
       } else {
         setStatus('error');
-        setErrorMessage(result.error || 'Failed to approve');
+        setErrorMessage(result.error || t('approval.failedApprove'));
         onResolved?.({ decision: 'approved', error: result.error });
       }
     } catch (err: unknown) {
       setStatus('error');
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = err instanceof Error ? err.message : t('approval.unknownError');
       setErrorMessage(msg);
     }
   }
@@ -125,17 +128,17 @@ export function ToolApproval({
         onResolved?.({ decision: 'rejected' });
       } else {
         setStatus('error');
-        setErrorMessage(result.error || 'Failed to reject');
+        setErrorMessage(result.error || t('approval.failedReject'));
       }
     } catch (err: unknown) {
       setStatus('error');
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = err instanceof Error ? err.message : t('approval.unknownError');
       setErrorMessage(msg);
     }
   }
 
   // Render clean payload for display (remove internal IDs, format nicely)
-  const displayPayload = formatPayloadForDisplay(payload);
+  const displayPayload = formatPayloadForDisplay(payload, t);
 
   return (
     <div
@@ -153,7 +156,7 @@ export function ToolApproval({
         <ClipboardCheck className="h-5 w-5 text-blue-500 flex-shrink-0" />
         <div className="flex-1 min-w-0">
           <span className="text-sm font-semibold text-foreground">{actionLabel}</span>
-          <span className="text-xs text-muted-foreground ml-2">Proposed by Copilot</span>
+          <span className="text-xs text-muted-foreground ms-2">{t('approval.proposedBy')}</span>
         </div>
         {status === 'approved' && <CheckCircle2 className="h-5 w-5 text-green-500 flex-shrink-0" />}
         {status === 'rejected' && <XCircle className="h-5 w-5 text-red-500 flex-shrink-0" />}
@@ -161,7 +164,7 @@ export function ToolApproval({
       </div>
 
       {/* Summary */}
-      <p className="text-sm text-foreground/80 mb-3">{summary}</p>
+      <p dir="auto" className="text-sm text-foreground/80 mb-3">{summary}</p>
 
       {/* Payload preview */}
       <div className="mb-3">
@@ -170,15 +173,15 @@ export function ToolApproval({
           onClick={() => setShowPayload(!showPayload)}
           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
-          {showPayload ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-          View details
+          {showPayload ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3 rtl:rotate-180" />}
+          {t('approval.viewDetails')}
         </button>
         {showPayload && (
           <div className="mt-2 rounded border bg-background/50 p-3 text-xs font-mono text-muted-foreground overflow-x-auto max-h-48 overflow-y-auto">
             {displayPayload.map(([key, value]) => (
               <div key={key} className="flex gap-2 py-0.5">
-                <span className="text-foreground/60 font-medium min-w-[140px]">{key}:</span>
-                <span className="text-foreground/80 break-all">{String(value)}</span>
+                <span className="text-foreground/60 font-medium min-w-[120px] shrink-0">{key}:</span>
+                <span dir="auto" className="text-foreground/80 break-words min-w-0">{String(value)}</span>
               </div>
             ))}
           </div>
@@ -189,31 +192,31 @@ export function ToolApproval({
       {!isResolved && !isExpired && (
         <div className="flex items-center gap-1 text-xs text-muted-foreground mb-3">
           <Clock className="h-3 w-3" />
-          <span>Expires: {new Date(expiresAt).toLocaleTimeString()}</span>
+          <span>{t('approval.expires', { time: new Date(expiresAt).toLocaleTimeString(locale) })}</span>
         </div>
       )}
       {isExpired && !isResolved && (
-        <p className="text-xs text-muted-foreground mb-3">This proposal has expired.</p>
+        <p className="text-xs text-muted-foreground mb-3">{t('approval.expired')}</p>
       )}
 
       {/* Error message */}
       {errorMessage && (
-        <p className="text-xs text-red-600 dark:text-red-400 mb-3">{errorMessage}</p>
+        <p dir="auto" className="text-xs text-red-600 dark:text-red-400 mb-3">{errorMessage}</p>
       )}
 
       {/* Status messages */}
       {status === 'approved' && (
         <div className="space-y-2">
-          <p className="text-xs font-medium text-green-600 dark:text-green-400">✓ Approved and executed</p>
+          <p className="text-xs font-medium text-green-600 dark:text-green-400">✓ {t('approval.approved')}</p>
           {executionOutputText && (
-            <div className="rounded border bg-background/70 p-2.5 text-xs text-foreground/90 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+            <div dir="auto" className="rounded border bg-background/70 p-2.5 text-xs text-foreground/90 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
               {executionOutputText}
             </div>
           )}
         </div>
       )}
       {status === 'rejected' && (
-        <p className="text-xs font-medium text-red-600 dark:text-red-400">✗ Rejected</p>
+        <p className="text-xs font-medium text-red-600 dark:text-red-400">✗ {t('approval.rejected')}</p>
       )}
 
       {/* Reject reason input */}
@@ -221,7 +224,8 @@ export function ToolApproval({
         <div className="mb-3">
           <input
             type="text"
-            placeholder="Reason for rejection..."
+            dir="auto"
+            placeholder={t('approval.rejectPlaceholder')}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             className="w-full text-sm border rounded px-2 py-1.5 bg-background"
@@ -247,7 +251,7 @@ export function ToolApproval({
             ) : (
               <CheckCircle2 className="h-3.5 w-3.5" />
             )}
-            Confirm
+            {t('approval.confirm')}
           </button>
           <button
             type="button"
@@ -264,7 +268,7 @@ export function ToolApproval({
             ) : (
               <XCircle className="h-3.5 w-3.5" />
             )}
-            Reject
+            {t('approval.reject')}
           </button>
         </div>
       )}
@@ -274,35 +278,40 @@ export function ToolApproval({
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function formatPayloadForDisplay(payload: Record<string, unknown>): [string, unknown][] {
-  const labelMap: Record<string, string> = {
-    deviceId: 'Device',
-    organizationId: 'Organization',
-    hospitalId: 'Hospital',
-    departmentId: 'Department',
-    locationId: 'Location',
-    serviceTicketId: 'Related Ticket',
-    maintenanceType: 'Maintenance Type',
-    technicalProblemCategory: 'Problem Category',
-    title: 'Title',
-    description: 'Description',
-    assignedEngineerUserId: 'Assigned Engineer',
-    priorityCode: 'Priority',
-    dueDate: 'Due Date',
-    taskId: 'Task',
-    handoffNote: 'Handoff Note',
-    source: 'Source',
-    ticketType: 'Ticket Type',
-    reportedImpact: 'Impact',
-    reportedProblemCategory: 'Problem Category',
-    requesterContactName: 'Contact Name',
-    requesterContactPhone: 'Contact Phone',
-  };
+const APPROVAL_FIELD_KEYS = new Set([
+  'deviceId',
+  'organizationId',
+  'hospitalId',
+  'departmentId',
+  'locationId',
+  'serviceTicketId',
+  'maintenanceType',
+  'technicalProblemCategory',
+  'title',
+  'description',
+  'assignedEngineerUserId',
+  'priorityCode',
+  'dueDate',
+  'taskId',
+  'handoffNote',
+  'source',
+  'ticketType',
+  'reportedImpact',
+  'reportedProblemCategory',
+  'requesterContactName',
+  'requesterContactPhone',
+]);
 
+function formatPayloadForDisplay(
+  payload: Record<string, unknown>,
+  t: ReturnType<typeof useTranslations<'copilot'>>,
+): [string, unknown][] {
   return Object.entries(payload)
     .filter(([, value]) => value !== undefined && value !== null)
     .map(([key, value]) => {
-      const label = labelMap[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
+      const label = APPROVAL_FIELD_KEYS.has(key)
+        ? t(`approval.fields.${key}` as Parameters<typeof t>[0])
+        : key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
       const isPathOrUrl = typeof value === 'string' && (value.includes('://') || value.includes('/') || value.includes('\\'));
       const displayValue = typeof value === 'string' && !isPathOrUrl ? value.replace(/_/g, ' ') : value;
       return [label, displayValue] as [string, unknown];

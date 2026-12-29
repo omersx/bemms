@@ -7,6 +7,7 @@
  */
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { ExternalLink } from 'lucide-react';
 import type { CopilotSource } from '@/lib/ai/orchestrator/types';
 
@@ -15,11 +16,12 @@ interface CopilotSourcesProps {
 }
 
 export function CopilotSources({ sources }: CopilotSourcesProps) {
+  const t = useTranslations('copilot');
   if (!sources || sources.length === 0) return null;
 
   return (
     <div className="mt-2 space-y-1">
-      <p className="text-xs font-medium text-muted-foreground">Sources:</p>
+      <p className="text-xs font-medium text-muted-foreground">{t('message.sources')}</p>
       <div className="flex flex-wrap gap-1.5">
         {sources.map((source, index) => (
           <Link

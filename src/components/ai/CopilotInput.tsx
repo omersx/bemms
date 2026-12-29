@@ -10,6 +10,7 @@
  */
 
 import { useState, useRef, useCallback, useEffect, type KeyboardEvent } from 'react';
+import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ArrowUp, SendHorizontal, Square } from 'lucide-react';
@@ -17,21 +18,13 @@ import { useCopilot } from './CopilotProvider';
 
 const MAX_LENGTH = 2000;
 
-const CONTEXT_PLACEHOLDERS: Record<string, string> = {
-  device: 'Ask about this device...',
-  ticket: 'Ask about this ticket...',
-  maintenance_task: 'Ask about this task...',
-  department: 'Ask about this department...',
-  general: 'Ask BEMMS Copilot...',
-};
-
-const DESKTOP_CONTEXT_PLACEHOLDERS: Record<string, string> = {
-  device: 'Ask about this device maintenance history, common issues...',
-  ticket: 'Ask about similar tickets, troubleshooting steps...',
-  maintenance_task: 'Ask about this maintenance procedure, parts used...',
-  department: 'Ask about department equipment health...',
-  general: 'Ask about devices, tickets, engineers, or manuals...',
-};
+const KNOWN_CONTEXT_TYPES = new Set([
+  'device',
+  'ticket',
+  'maintenance_task',
+  'department',
+  'general',
+]);
 
 interface CopilotInputProps {
   variant?: 'panel' | 'workspace';
@@ -39,6 +32,7 @@ interface CopilotInputProps {
 
 export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
   const { sendMessage, stopStreaming, isLoading, pageContext } = useCopilot();
+  const t = useTranslations('copilot');
   const [value, setValue] = useState('');
   const [isWide, setIsWide] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -53,11 +47,13 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  const contextKey = pageContext?.type || 'general';
-  const placeholder =
-    isWide && isWorkspace
-      ? DESKTOP_CONTEXT_PLACEHOLDERS[contextKey] || DESKTOP_CONTEXT_PLACEHOLDERS.general
-      : CONTEXT_PLACEHOLDERS[contextKey] || CONTEXT_PLACEHOLDERS.general;
+  const contextKey =
+    pageContext?.type && KNOWN_CONTEXT_TYPES.has(pageContext.type)
+      ? pageContext.type
+      : 'general';
+  const placeholder = t(
+    `input.placeholders.${isWide && isWorkspace ? 'desktop' : 'mobile'}.${contextKey}`,
+  );
 
   const handleSend = useCallback(() => {
     if (!value.trim() || isLoading) return;
@@ -101,6 +97,7 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
           <div className="flex items-end gap-2 rounded-2xl border border-border bg-card px-3 py-2 shadow-sm focus-within:ring-1 focus-within:ring-ring transition-shadow">
             <textarea
               ref={textareaRef}
+              dir="auto"
               value={value}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
@@ -118,8 +115,8 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
                 variant="secondary"
                 onClick={stopStreaming}
                 className="h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 rounded-xl"
-                title="Stop generating"
-                aria-label="Stop generating"
+                title={t('input.stop')}
+                aria-label={t('input.stop')}
               >
                 <Square className="h-3.5 w-3.5 fill-current" />
               </Button>
@@ -130,8 +127,8 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
                 onClick={handleSend}
                 disabled={!value.trim()}
                 className="h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 rounded-xl"
-                title="Send message"
-                aria-label="Send message"
+                title={t('input.send')}
+                aria-label={t('input.send')}
               >
                 <ArrowUp className="h-4 w-4" />
               </Button>
@@ -145,11 +142,11 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
             )}
           >
             <span className="hidden sm:inline truncate">
-              Enter to send · Shift+Enter for new line
+              {t('input.hint')}
             </span>
             {remaining < 250 && (
               <span className={cn('ms-auto shrink-0 font-mono', remaining < 50 && 'text-destructive')}>
-                {remaining} left
+                {t('input.remainingShort', { count: remaining })}
               </span>
             )}
           </div>
@@ -163,6 +160,7 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
       <div className="flex items-end gap-2">
         <textarea
           ref={textareaRef}
+          dir="auto"
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
@@ -179,8 +177,8 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
             variant="secondary"
             onClick={stopStreaming}
             className="h-9 w-9 shrink-0"
-            title="Stop generating"
-            aria-label="Stop generating"
+            title={t('input.stop')}
+            aria-label={t('input.stop')}
           >
             <Square className="h-3.5 w-3.5 fill-current" />
           </Button>
@@ -191,16 +189,16 @@ export function CopilotInput({ variant = 'panel' }: CopilotInputProps) {
             onClick={handleSend}
             disabled={!value.trim()}
             className="h-9 w-9 shrink-0"
-            title="Send message"
-            aria-label="Send message"
+            title={t('input.send')}
+            aria-label={t('input.send')}
           >
-            <SendHorizontal className="h-4 w-4" />
+            <SendHorizontal className="h-4 w-4 rtl:rotate-180" />
           </Button>
         )}
       </div>
       {remaining < 200 && (
         <p className="mt-1 text-end text-[10px] text-muted-foreground">
-          {remaining} characters remaining
+          {t('input.remainingLong', { count: remaining })}
         </p>
       )}
     </div>

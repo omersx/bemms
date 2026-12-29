@@ -41,7 +41,8 @@ function renderInlineTokens(tokens: MarkdownInlineToken[], keyPrefix: string): R
         return (
           <code
             key={key}
-            className="rounded bg-background/80 border border-border/60 px-1 py-0.5 font-mono text-[0.82em] break-all"
+            dir="ltr"
+            className="rounded bg-muted/70 border border-border/60 px-1 py-0.5 font-mono text-[0.82em] break-words [unicode-bidi:isolate]"
           >
             {token.code}
           </code>
@@ -141,7 +142,11 @@ export function CopilotMarkdown({ content, className }: CopilotMarkdownProps) {
 
           case 'code':
             return (
-              <div key={key} className="rounded-lg border border-border/70 bg-background/80 overflow-hidden my-1">
+              <div
+                key={key}
+                dir="ltr"
+                className="rounded-lg border border-border/70 bg-background/80 overflow-hidden my-1 text-left"
+              >
                 {block.language && (
                   <div className="border-b border-border/60 bg-muted/60 px-2.5 py-1 text-[10px] font-mono text-muted-foreground uppercase">
                     {block.language}

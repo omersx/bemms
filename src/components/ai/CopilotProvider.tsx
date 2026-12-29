@@ -17,6 +17,7 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   getCopilotSessions,
   getCopilotSessionMessages,
@@ -135,6 +136,8 @@ export function CopilotProvider({
   const [isLoading, setIsLoading] = useState(false);
   const [activeSteps, setActiveSteps] = useState<AgentStep[]>([]);
   const [sessions, setSessions] = useState<CopilotSession[]>([]);
+  const locale = useLocale();
+  const t = useTranslations('copilot');
   const messageIdCounter = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -231,6 +234,7 @@ export function CopilotProvider({
           body: JSON.stringify({
             message: text.trim(),
             sessionId,
+            locale: locale === 'ar' ? 'ar' : 'en',
             context: pageContext
               ? { type: pageContext.type, id: pageContext.id, label: pageContext.label }
               : undefined,
@@ -338,7 +342,7 @@ export function CopilotProvider({
           const finalMsg: CopilotChatMessage = {
             id: assistantMsgId,
             role: 'assistant',
-            content: streamedContent || 'No response generated.',
+            content: streamedContent || t('message.noResponse'),
             sources: streamedSources,
             limitations: streamedLimitations,
             modelId: streamedModelId,
@@ -361,7 +365,7 @@ export function CopilotProvider({
           const errorMsg: CopilotChatMessage = {
             id: assistantMsgId,
             role: 'assistant',
-            content: error.message || 'Failed to connect to the copilot. Please try again.',
+            content: error.message || t('message.connectionError'),
             steps: collectedSteps.length > 0
               ? [...collectedSteps, { type: 'error' as const, message: error.message }]
               : [{ type: 'error' as const, message: error.message }],
@@ -384,7 +388,7 @@ export function CopilotProvider({
         }
       }
     },
-    [isLoading, sessionId, pageContext, generateId, refreshSessions]
+    [isLoading, sessionId, locale, pageContext, generateId, refreshSessions, t]
   );
 
   const newSession = useCallback(() => {

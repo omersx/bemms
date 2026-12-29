@@ -1,0 +1,156 @@
+{
+  "title": "مساعد الهندسة الطبية",
+  "toggle": {
+    "open": "فتح مساعد الهندسة الطبية",
+    "close": "إغلاق المساعد"
+  },
+  "header": {
+    "newChat": "محادثة جديدة",
+    "newSession": "جلسة جديدة",
+    "openFullPage": "فتح في صفحة كاملة",
+    "archiveSession": "أرشفة الجلسة",
+    "close": "إغلاق",
+    "closeCopilot": "إغلاق المساعد",
+    "backToBemms": "العودة إلى BEMMS",
+    "openHistory": "فتح سجل المحادثات",
+    "hideSidebar": "إخفاء الشريط الجانبي",
+    "showSidebar": "إظهار الشريط الجانبي",
+    "contextLabel": "السياق: {context}",
+    "contextGeneral": "عام"
+  },
+  "history": {
+    "title": "سجل المحادثات",
+    "subtitle": "انتقل إلى محادثة سابقة أو ابدأ محادثة جديدة",
+    "sessions": "الجلسات",
+    "sessionHistory": "سجل الجلسات",
+    "newChat": "محادثة جديدة",
+    "newSession": "جلسة جديدة",
+    "searchPlaceholder": "ابحث في المحادثات...",
+    "clearSearch": "مسح البحث",
+    "noMatches": "لا توجد محادثات مطابقة",
+    "noSavedChats": "لا توجد محادثات محفوظة بعد",
+    "noPreviousSessions": "لا توجد جلسات سابقة",
+    "archiveChat": "أرشفة المحادثة",
+    "chatFallback": "محادثة {id}",
+    "sessionFallback": "جلسة {id}",
+    "dashboard": "لوحة التحكم",
+    "allMenus": "جميع القوائم",
+    "groups": {
+      "today": "اليوم",
+      "yesterday": "أمس",
+      "last7Days": "آخر 7 أيام",
+      "older": "أقدم"
+    }
+  },
+  "noProvider": {
+    "banner": "لا يوجد مزوّد نموذج ذكاء اصطناعي متصل — يعمل المساعد في وضع البحث في السجلات.",
+    "askAdmin": "اطلب من مدير النظام ربط مزوّد نموذج.",
+    "cta": "ربط نموذج"
+  },
+  "empty": {
+    "workspaceTitle": "كيف يمكنني مساعدتك في الأجهزة اليوم؟",
+    "workspaceSubtitle": "استعلم مباشرةً عن الأجهزة والتذاكر وإحصاءات الأعطال ونشاط المهندسين وأدلة الصيانة المفهرسة.",
+    "panelDescription": "اسأل عن سجل صيانة الأجهزة، أنماط الأعطال المتكررة، خطوات استكشاف الأخطاء، أو إجراءات الإصلاح السابقة."
+  },
+  "starters": {
+    "latestTicket": {
+      "title": "آخر بلاغ عطل",
+      "prompt": "ما هو آخر بلاغ عطل جهاز ومن قام بحله أو إسناده؟"
+    },
+    "waitingParts": {
+      "title": "الأجهزة بانتظار قطع غيار",
+      "prompt": "ما هي الأجهزة التي تنتظر قطع غيار حالياً؟"
+    },
+    "frequentDevices": {
+      "title": "الأجهزة الأكثر تكراراً للبلاغات",
+      "prompt": "أي جهاز لديه أكبر عدد من بلاغات الأعطال؟"
+    },
+    "engineersDuty": {
+      "title": "المهندسون المناوبون حالياً",
+      "prompt": "اعرض جميع المهندسين المناوبين أو تحت الاستدعاء حالياً"
+    }
+  },
+  "input": {
+    "send": "إرسال الرسالة",
+    "stop": "إيقاف التوليد",
+    "hint": "Enter للإرسال · Shift+Enter لسطر جديد",
+    "remainingShort": "متبقي {count}",
+    "remainingLong": "متبقي {count} حرف",
+    "placeholders": {
+      "mobile": {
+        "device": "اسأل عن هذا الجهاز...",
+        "ticket": "اسأل عن هذه التذكرة...",
+        "maintenance_task": "اسأل عن هذه المهمة...",
+        "department": "اسأل عن هذا القسم...",
+        "general": "اسأل مساعد BEMMS..."
+      },
+      "desktop": {
+        "device": "اسأل عن سجل صيانة هذا الجهاز والأعطال الشائعة...",
+        "ticket": "اسأل عن التذاكر المشابهة وخطوات الحل...",
+        "maintenance_task": "اسأل عن إجراء الصيانة والقطع المستخدمة...",
+        "department": "اسأل عن حالة أجهزة هذا القسم...",
+        "general": "اسأل عن الأجهزة أو التذاكر أو المهندسين أو الأدلة..."
+      }
+    }
+  },
+  "message": {
+    "copy": "نسخ",
+    "copied": "تم النسخ",
+    "copyResponse": "نسخ الرد",
+    "dataLimitations": "قيود البيانات",
+    "sources": "المصادر:",
+    "scrollToLatest": "الانتقال إلى آخر رسالة",
+    "noResponse": "لم يتم إنشاء رد.",
+    "connectionError": "تعذّر الاتصال بالمساعد. يُرجى المحاولة مرة أخرى."
+  },
+  "activity": {
+    "thinking": "جارٍ التفكير",
+    "thought": "تم التفكير",
+    "thoughtFor": "فكّر لمدة {duration}",
+    "toolsCount": "{count, plural, =1 {أداة واحدة} =2 {أداتان} few {# أدوات} many {# أداة} other {# أداة}}",
+    "reviewed": "تمت مراجعة {tool}",
+    "delegatingTo": "جارٍ التحويل إلى {agentName}",
+    "agentFinished": "أنهى {agentName} عمله",
+    "scope": "النطاق",
+    "error": "خطأ",
+    "toolsUsed": "الأدوات المستخدمة: {tools}"
+  },
+  "approval": {
+    "proposedBy": "مقترح من المساعد",
+    "viewDetails": "عرض التفاصيل",
+    "expires": "ينتهي في: {time}",
+    "expired": "انتهت صلاحية هذا المقترح.",
+    "approved": "تمت الموافقة والتنفيذ",
+    "rejected": "مرفوض",
+    "rejectPlaceholder": "سبب الرفض...",
+    "confirm": "تأكيد",
+    "reject": "رفض",
+    "failedApprove": "فشل في الموافقة",
+    "failedReject": "فشل في الرفض",
+    "failedExecution": "فشل تنفيذ الإجراء بعد الموافقة",
+    "unknownError": "خطأ غير معروف",
+    "fields": {
+      "deviceId": "الجهاز",
+      "organizationId": "المؤسسة",
+      "hospitalId": "المستشفى",
+      "departmentId": "القسم",
+      "locationId": "الموقع",
+      "serviceTicketId": "التذكرة المرتبطة",
+      "maintenanceType": "نوع الصيانة",
+      "technicalProblemCategory": "تصنيف العطل",
+      "title": "العنوان",
+      "description": "الوصف",
+      "assignedEngineerUserId": "المهندس المكلّف",
+      "priorityCode": "الأولوية",
+      "dueDate": "تاريخ الاستحقاق",
+      "taskId": "المهمة",
+      "handoffNote": "ملاحظة التسليم",
+      "source": "المصدر",
+      "ticketType": "نوع التذكرة",
+      "reportedImpact": "الأثر التشغيلي",
+      "reportedProblemCategory": "تصنيف البلاغ",
+      "requesterContactName": "اسم المُبلّغ",
+      "requesterContactPhone": "هاتف التواصل"
+    }
+  }
+}

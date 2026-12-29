@@ -10,6 +10,7 @@
  */
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { CopilotSources } from './CopilotSources';
 import { AgentStepFeed, TypingDots } from './AgentStepFeed';
@@ -34,6 +35,7 @@ export function CopilotMessageBubble({
   const isUser = message.role === 'user';
   const isWorkspace = variant === 'workspace';
   const [copied, setCopied] = useState(false);
+  const t = useTranslations('copilot');
 
   const handleCopy = async () => {
     if (!message.content) return;
@@ -83,9 +85,7 @@ export function CopilotMessageBubble({
             ? isWorkspace
               ? 'max-w-[85%] sm:max-w-[75%] items-end'
               : 'max-w-[88%] items-end'
-            : isWorkspace
-              ? 'flex-1 items-start'
-              : 'max-w-[88%] items-start',
+            : 'flex-1 items-start',
         )}
       >
         {/* User message bubble */}
@@ -98,7 +98,7 @@ export function CopilotMessageBubble({
                 : 'rounded-xl rounded-ee-sm px-3.5 py-2.5 text-sm',
             )}
           >
-            <div className="whitespace-pre-wrap break-words">{message.content}</div>
+            <div dir="auto" className="whitespace-pre-wrap break-words">{message.content}</div>
           </div>
         )}
 
@@ -118,11 +118,10 @@ export function CopilotMessageBubble({
             {/* Response text */}
             {message.content && (
               <div
+                dir="auto"
                 className={cn(
-                  'leading-relaxed overflow-hidden',
-                  isWorkspace
-                    ? 'py-0.5 text-[15px] text-foreground'
-                    : 'rounded-xl rounded-es-sm bg-muted px-3.5 py-2.5 text-sm',
+                  'leading-relaxed overflow-hidden py-0.5 text-foreground',
+                  isWorkspace ? 'text-[15px]' : 'text-sm',
                 )}
               >
                 <CopilotMarkdown content={message.content} />
@@ -137,7 +136,7 @@ export function CopilotMessageBubble({
                   <div className="mt-2.5 rounded-md border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30 p-2.5">
                     <div className="flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
                       <AlertTriangle className="h-3 w-3" />
-                      Data Limitations
+                      {t('message.dataLimitations')}
                     </div>
                     <ul className="mt-1 space-y-0.5 text-xs text-amber-600 dark:text-amber-500">
                       {message.limitations.map((limit, i) => (
@@ -159,26 +158,26 @@ export function CopilotMessageBubble({
                       type="button"
                       onClick={handleCopy}
                       className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground transition-colors"
-                      title="Copy response"
+                      title={t('message.copyResponse')}
                     >
                       {copied ? (
                         <>
                           <Check className="h-3 w-3" />
-                          <span>Copied</span>
+                          <span>{t('message.copied')}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-3 w-3" />
-                          {isWorkspace && <span>Copy</span>}
+                          {isWorkspace && <span>{t('message.copy')}</span>}
                         </>
                       )}
                     </button>
 
                     {message.modelId && (
-                      <span className="truncate max-w-[200px]">{message.modelId}</span>
+                      <span dir="ltr" className="truncate max-w-[200px]">{message.modelId}</span>
                     )}
                     {message.latencyMs != null && (
-                      <span className="shrink-0 font-mono">
+                      <span dir="ltr" className="shrink-0 font-mono">
                         {formatStepDuration(message.latencyMs)}
                       </span>
                     )}

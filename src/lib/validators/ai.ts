@@ -29,6 +29,7 @@ export const knowledgeSearchSchema = z.object({
 export const copilotMessageSchema = z.object({
   message: z.string().min(1).max(2000),
   sessionId: z.string().uuid().optional(),
+  locale: z.enum(['en', 'ar']).optional(),
   context: z.object({
     type: z.enum(['device', 'ticket', 'maintenance_task', 'department', 'general']),
     id: z.string().uuid().optional(),

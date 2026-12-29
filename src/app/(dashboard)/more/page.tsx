@@ -251,7 +251,7 @@ export default async function MorePage() {
               <h2 className="font-semibold text-base truncate">{user.fullName || t('moreMenu.defaultUser')}</h2>
               <p className="text-xs text-muted-foreground truncate">{user.email}</p>
               <div className="flex flex-wrap gap-1 mt-1.5">
-                {roles.map((role) => (
+                {Array.from(new Set(roles)).map((role) => (
                   <Badge key={role} variant="secondary" className="text-[10px] px-1.5 py-0">
                     {formatRoleBadge(role)}
                   </Badge>

@@ -86,6 +86,7 @@ Rules:
 6. Present source record numbers and links for every substantive claim.
 7. When data quality is limited (missing diagnosis, root cause, etc.), note the gaps.
 8. Use prior conversation messages to resolve follow-up references (e.g., "that device", "its tickets", "the same engineer"), but ALWAYS re-query live BEMMS tools for current statuses, counts, or records — never rely solely on earlier messages for live data.
+9. Respond in the same language as the user's message. When responding in Arabic, use clear, natural biomedical engineering Arabic and Arabic section headings (الحقائق المؤكدة، الاستنتاج، التوصيات) instead of English headings, while keeping device codes (e.g., HOSP-ICU-002), ticket numbers (e.g., TCK-...), raw status/enum tokens, URLs, and Markdown links verbatim.
 
 You are an assistant, not a replacement for the engineer's judgment.`;
 
@@ -209,9 +210,12 @@ export async function processCopilotRequest(
           {
             role: 'system',
             content:
-              conversationHistory.length > 0
+              (conversationHistory.length > 0
                 ? 'The user sent a brief acknowledgment, thanks, or check-in in an ongoing conversation. Respond warmly and concisely in the same language, staying consistent with the prior messages. Do not invent new database facts.'
-                : 'The user sent a brief greeting or conversational check-in. Respond warmly and concisely in the same language as the user as the BEMMS Engineering Copilot, briefly mentioning you can help with biomedical equipment, maintenance records, troubleshooting manuals, and procedures. Do not mention missing search results.',
+                : 'The user sent a brief greeting or conversational check-in. Respond warmly and concisely in the same language as the user as the BEMMS Engineering Copilot, briefly mentioning you can help with biomedical equipment, maintenance records, troubleshooting manuals, and procedures. Do not mention missing search results.') +
+              (request.locale === 'ar'
+                ? ' If the user message is ambiguous or language-neutral (for example "ok", "hi", or a code), reply in natural Arabic.'
+                : ''),
           },
           ...conversationHistory,
           { role: 'user', content: request.message },
@@ -377,6 +381,7 @@ export async function processCopilotRequest(
           mcpPrepared,
           canUseSkillCreator,
           builtinReadTools,
+          request.locale,
         );
 
         const synthMessages: ModelMessage[] = [
@@ -566,6 +571,7 @@ export async function processCopilotRequest(
         mcpPrepared,
         canUseSkillCreator,
         builtinReadTools,
+        request.locale,
       );
 
       const loopResult = await runModelWithTools({
@@ -1034,8 +1040,13 @@ function buildEffectiveSystemPrompt(
   mcpPrepared?: PreparedMCPTools,
   canUseSkillCreator = false,
   builtinReadTools: ExtraModelToolEntry[] = [],
+  locale?: 'en' | 'ar',
 ): string {
   let prompt = SYSTEM_PROMPT;
+
+  if (locale === 'ar') {
+    prompt += `\n\n## UI Language Fallback\nThe user interface is currently set to Arabic. Always match the language of the user's message; if the user message is short, ambiguous, or contains only an identifier/code (e.g., "ok", "hi", "HOSP-ICU-002"), respond in natural biomedical engineering Arabic.`;
+  }
 
   const builtinSection = buildBuiltinToolsSystemPromptSection(builtinReadTools);
   if (builtinSection) {

@@ -1,0 +1,156 @@
+{
+  "title": "Engineering Copilot",
+  "toggle": {
+    "open": "Open Engineering Copilot",
+    "close": "Close Copilot"
+  },
+  "header": {
+    "newChat": "New chat",
+    "newSession": "New session",
+    "openFullPage": "Open full page",
+    "archiveSession": "Archive session",
+    "close": "Close",
+    "closeCopilot": "Close Copilot",
+    "backToBemms": "Back to BEMMS",
+    "openHistory": "Open chat history",
+    "hideSidebar": "Hide sidebar",
+    "showSidebar": "Show sidebar",
+    "contextLabel": "Context: {context}",
+    "contextGeneral": "General"
+  },
+  "history": {
+    "title": "Chat History",
+    "subtitle": "Switch or start a Copilot conversation",
+    "sessions": "Sessions",
+    "sessionHistory": "Session history",
+    "newChat": "New chat",
+    "newSession": "New Session",
+    "searchPlaceholder": "Search chats...",
+    "clearSearch": "Clear search",
+    "noMatches": "No matching chats",
+    "noSavedChats": "No saved chats yet",
+    "noPreviousSessions": "No previous sessions",
+    "archiveChat": "Archive chat",
+    "chatFallback": "Chat {id}",
+    "sessionFallback": "Session {id}",
+    "dashboard": "Dashboard",
+    "allMenus": "All Menus",
+    "groups": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "last7Days": "Last 7 days",
+      "older": "Older"
+    }
+  },
+  "noProvider": {
+    "banner": "No AI model provider connected — running in record-search mode.",
+    "askAdmin": "Ask a system administrator to connect one.",
+    "cta": "Connect model"
+  },
+  "empty": {
+    "workspaceTitle": "How can I help with equipment today?",
+    "workspaceSubtitle": "Query live devices, service tickets, frequency stats, engineer activity, and indexed biomedical manuals.",
+    "panelDescription": "Ask about equipment maintenance history, failure patterns, troubleshooting steps, or past repair procedures."
+  },
+  "starters": {
+    "latestTicket": {
+      "title": "Latest issue report",
+      "prompt": "What is the latest device issue report and who resolved or is assigned to it?"
+    },
+    "waitingParts": {
+      "title": "Devices waiting for parts",
+      "prompt": "Which devices are waiting for parts right now?"
+    },
+    "frequentDevices": {
+      "title": "Most frequent ticket devices",
+      "prompt": "Which device has the most frequent report tickets?"
+    },
+    "engineersDuty": {
+      "title": "Engineers on duty & on call",
+      "prompt": "List all engineers on duty or on call right now"
+    }
+  },
+  "input": {
+    "send": "Send message",
+    "stop": "Stop generating",
+    "hint": "Enter to send · Shift+Enter for new line",
+    "remainingShort": "{count} left",
+    "remainingLong": "{count} characters remaining",
+    "placeholders": {
+      "mobile": {
+        "device": "Ask about this device...",
+        "ticket": "Ask about this ticket...",
+        "maintenance_task": "Ask about this task...",
+        "department": "Ask about this department...",
+        "general": "Ask BEMMS Copilot..."
+      },
+      "desktop": {
+        "device": "Ask about this device maintenance history, common issues...",
+        "ticket": "Ask about similar tickets, troubleshooting steps...",
+        "maintenance_task": "Ask about this maintenance procedure, parts used...",
+        "department": "Ask about department equipment health...",
+        "general": "Ask about devices, tickets, engineers, or manuals..."
+      }
+    }
+  },
+  "message": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyResponse": "Copy response",
+    "dataLimitations": "Data Limitations",
+    "sources": "Sources:",
+    "scrollToLatest": "Scroll to latest message",
+    "noResponse": "No response generated.",
+    "connectionError": "Failed to connect to the copilot. Please try again."
+  },
+  "activity": {
+    "thinking": "Thinking",
+    "thought": "Thought",
+    "thoughtFor": "Thought for {duration}",
+    "toolsCount": "{count, plural, one {# tool} other {# tools}}",
+    "reviewed": "Reviewed {tool}",
+    "delegatingTo": "Delegating to {agentName}",
+    "agentFinished": "{agentName} finished",
+    "scope": "Scope",
+    "error": "Error",
+    "toolsUsed": "Tools used: {tools}"
+  },
+  "approval": {
+    "proposedBy": "Proposed by Copilot",
+    "viewDetails": "View details",
+    "expires": "Expires: {time}",
+    "expired": "This proposal has expired.",
+    "approved": "Approved and executed",
+    "rejected": "Rejected",
+    "rejectPlaceholder": "Reason for rejection...",
+    "confirm": "Confirm",
+    "reject": "Reject",
+    "failedApprove": "Failed to approve",
+    "failedReject": "Failed to reject",
+    "failedExecution": "Approved action failed during execution",
+    "unknownError": "Unknown error",
+    "fields": {
+      "deviceId": "Device",
+      "organizationId": "Organization",
+      "hospitalId": "Hospital",
+      "departmentId": "Department",
+      "locationId": "Location",
+      "serviceTicketId": "Related Ticket",
+      "maintenanceType": "Maintenance Type",
+      "technicalProblemCategory": "Problem Category",
+      "title": "Title",
+      "description": "Description",
+      "assignedEngineerUserId": "Assigned Engineer",
+      "priorityCode": "Priority",
+      "dueDate": "Due Date",
+      "taskId": "Task",
+      "handoffNote": "Handoff Note",
+      "source": "Source",
+      "ticketType": "Ticket Type",
+      "reportedImpact": "Impact",
+      "reportedProblemCategory": "Problem Category",
+      "requesterContactName": "Contact Name",
+      "requesterContactPhone": "Contact Phone"
+    }
+  }
+}

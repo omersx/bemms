@@ -12,6 +12,7 @@ import departments from './departments.json';
 import notifications from './notifications.json';
 import profile from './profile.json';
 import signatures from './signatures.json';
+import copilot from './copilot.json';
 
 const messages = {
   common,
@@ -28,6 +29,7 @@ const messages = {
   notifications,
   profile,
   signatures,
+  copilot,
 };
 
 export default messages;

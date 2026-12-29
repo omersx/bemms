@@ -100,6 +100,7 @@ export async function POST(request: NextRequest) {
             message: data.message,
             sessionId: data.sessionId,
             context: data.context,
+            locale: data.locale,
           },
           emit,
         );

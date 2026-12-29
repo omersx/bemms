@@ -12,15 +12,15 @@ import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Sidebar, type SidebarProps } from './sidebar';
+import { Header } from './header';
+import { MobileNav } from './mobile-nav';
 
 interface DashboardShellProps {
   user: SidebarProps['user'];
-  header: ReactNode;
-  footer?: ReactNode;
   children: ReactNode;
 }
 
-export function DashboardShell({ user, header, footer, children }: DashboardShellProps) {
+export function DashboardShell({ user, children }: DashboardShellProps) {
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -47,9 +47,11 @@ export function DashboardShell({ user, header, footer, children }: DashboardShel
         )}
       >
         {isFullBleed ? (
-          <div className="hidden md:block shrink-0">{header}</div>
+          <div className="hidden md:block shrink-0">
+            <Header user={user} />
+          </div>
         ) : (
-          header
+          <Header user={user} />
         )}
         <main
           className={cn(
@@ -63,7 +65,7 @@ export function DashboardShell({ user, header, footer, children }: DashboardShel
         </main>
       </div>
 
-      {footer}
+      <MobileNav roles={user.roles} engineerRoundEnabled={user.engineerRoundEnabled} />
     </div>
   );
 }

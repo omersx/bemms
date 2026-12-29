@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
   ArrowDown,
@@ -41,6 +41,16 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { COPILOT_STARTER_PROMPTS, type CopilotStarterPrompt } from '@/lib/ai/orchestrator/sessions';
+
+const STARTER_KEY_MAP: Record<
+  CopilotStarterPrompt['id'],
+  'latestTicket' | 'waitingParts' | 'frequentDevices' | 'engineersDuty'
+> = {
+  'latest-ticket': 'latestTicket',
+  'waiting-parts': 'waitingParts',
+  'frequent-devices': 'frequentDevices',
+  'engineers-duty': 'engineersDuty',
+};
 import { useCopilot } from './CopilotProvider';
 import { CopilotMessageBubble } from './CopilotMessage';
 import { CopilotInput } from './CopilotInput';
@@ -61,6 +71,7 @@ export function CopilotWorkspace() {
 
   const router = useRouter();
   const locale = useLocale();
+  const t = useTranslations('copilot');
   const isRtl = locale === 'ar';
 
   const handleExit = useCallback(() => {
@@ -130,10 +141,10 @@ export function CopilotWorkspace() {
           <SheetHeader className="border-b border-border px-4 py-3 text-start space-y-0">
             <SheetTitle className="flex items-center gap-2 text-sm">
               <Sparkles className="h-4 w-4 text-primary" />
-              Chat History
+              {t('history.title')}
             </SheetTitle>
             <SheetDescription className="text-[11px]">
-              Switch or start a Copilot conversation
+              {t('history.subtitle')}
             </SheetDescription>
           </SheetHeader>
           <div className="flex-1 min-h-0">
@@ -146,7 +157,7 @@ export function CopilotWorkspace() {
               className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background/80 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-[40px]"
             >
               <Home className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Dashboard</span>
+              <span>{t('history.dashboard')}</span>
             </Link>
             <Link
               href="/more"
@@ -154,7 +165,7 @@ export function CopilotWorkspace() {
               className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background/80 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors min-h-[40px]"
             >
               <LayoutGrid className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>All Menus</span>
+              <span>{t('history.allMenus')}</span>
             </Link>
           </div>
         </SheetContent>
@@ -172,8 +183,8 @@ export function CopilotWorkspace() {
               size="icon"
               onClick={handleExit}
               className="md:hidden h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 text-muted-foreground hover:text-foreground"
-              aria-label="Back to BEMMS"
-              title="Back to BEMMS"
+              aria-label={t('header.backToBemms')}
+              title={t('header.backToBemms')}
             >
               <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
             </Button>
@@ -185,7 +196,7 @@ export function CopilotWorkspace() {
               size="icon"
               onClick={() => setMobileHistoryOpen(true)}
               className="lg:hidden h-11 w-11 md:h-9 md:w-9 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 shrink-0 text-muted-foreground hover:text-foreground"
-              aria-label="Open chat history"
+              aria-label={t('header.openHistory')}
             >
               <Menu className="h-4 w-4" />
             </Button>
@@ -197,8 +208,8 @@ export function CopilotWorkspace() {
               size="icon"
               onClick={() => setRailOpen((prev) => !prev)}
               className="hidden lg:inline-flex h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-              title={railOpen ? 'Hide sidebar' : 'Show sidebar'}
-              aria-label={railOpen ? 'Hide sidebar' : 'Show sidebar'}
+              title={railOpen ? t('header.hideSidebar') : t('header.showSidebar')}
+              aria-label={railOpen ? t('header.hideSidebar') : t('header.showSidebar')}
             >
               {railOpen ? (
                 <PanelLeftClose className="h-4 w-4" />
@@ -209,7 +220,7 @@ export function CopilotWorkspace() {
 
             <div className="flex min-w-0 items-center gap-2 ps-0.5">
               <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-              <h1 className="truncate text-sm font-semibold">Engineering Copilot</h1>
+              <h1 className="truncate text-sm font-semibold">{t('title')}</h1>
               {contextLabel && (
                 <span className="hidden sm:inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground truncate max-w-[180px]">
                   {contextLabel}
@@ -225,11 +236,11 @@ export function CopilotWorkspace() {
               size="sm"
               onClick={newSession}
               className="h-11 w-11 sm:h-9 sm:w-auto min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 gap-1.5 px-0 sm:px-2.5 text-xs text-muted-foreground hover:text-foreground"
-              title="New chat"
-              aria-label="New chat"
+              title={t('header.newChat')}
+              aria-label={t('header.newChat')}
             >
               <SquarePen className="h-4 w-4" />
-              <span className="hidden sm:inline">New chat</span>
+              <span className="hidden sm:inline">{t('header.newChat')}</span>
             </Button>
           </div>
         </header>
@@ -241,8 +252,8 @@ export function CopilotWorkspace() {
               <div className="flex items-start gap-2 text-amber-800 dark:text-amber-300">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <span>
-                  No AI model provider connected — running in record-search mode.
-                  {!canConfigure && ' Ask a system administrator to connect one.'}
+                  {t('noProvider.banner')}
+                  {!canConfigure && ` ${t('noProvider.askAdmin')}`}
                 </span>
               </div>
               {canConfigure && (
@@ -250,8 +261,8 @@ export function CopilotWorkspace() {
                   href="/admin/copilot"
                   className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-background/80 px-2.5 py-1 font-medium text-amber-800 hover:bg-background dark:text-amber-300 transition-colors"
                 >
-                  Connect model
-                  <ArrowRight className="h-3 w-3" />
+                  {t('noProvider.cta')}
+                  <ArrowRight className="h-3 w-3 rtl:rotate-180" />
                 </Link>
               )}
             </div>
@@ -310,7 +321,7 @@ export function CopilotWorkspace() {
               variant="secondary"
               onClick={() => scrollToBottom('smooth')}
               className="absolute bottom-3 left-1/2 -translate-x-1/2 h-8 w-8 rounded-full border border-border shadow-md"
-              aria-label="Scroll to latest message"
+              aria-label={t('message.scrollToLatest')}
             >
               <ArrowDown className="h-4 w-4" />
             </Button>
@@ -342,41 +353,47 @@ function WorkspaceEmptyState({
 }: {
   onSelectPrompt: (prompt: string) => void;
 }) {
+  const t = useTranslations('copilot');
+
   return (
     <div className="my-auto flex flex-col items-center justify-center px-2 py-8 text-center">
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10">
         <Sparkles className="h-6 w-6 text-primary" />
       </div>
 
-      <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
-        How can I help with equipment today?
+      <h2 className="text-xl sm:text-2xl font-semibold ltr:tracking-tight">
+        {t('empty.workspaceTitle')}
       </h2>
       <p className="mt-2 max-w-md text-sm text-muted-foreground leading-relaxed">
-        Query live devices, service tickets, frequency stats, engineer activity,
-        and indexed biomedical manuals.
+        {t('empty.workspaceSubtitle')}
       </p>
 
       <div className="mt-7 grid w-full max-w-2xl grid-cols-1 sm:grid-cols-2 gap-2.5 text-start">
-        {COPILOT_STARTER_PROMPTS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelectPrompt(item.prompt)}
-            className="group flex items-start gap-3 rounded-xl border border-border bg-card/60 p-3.5 hover:bg-muted/70 hover:border-primary/30 transition-colors min-h-[68px]"
-          >
-            <div className="mt-0.5 rounded-lg bg-primary/10 p-1.5">
-              {getStarterIcon(item.category)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-foreground truncate">
-                {item.title}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2 leading-snug">
-                {item.prompt}
-              </p>
-            </div>
-          </button>
-        ))}
+        {COPILOT_STARTER_PROMPTS.map((item) => {
+          const key = STARTER_KEY_MAP[item.id];
+          const title = key ? t(`starters.${key}.title`) : item.title;
+          const prompt = key ? t(`starters.${key}.prompt`) : item.prompt;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectPrompt(prompt)}
+              className="group flex items-start gap-3 rounded-xl border border-border bg-card/60 p-3.5 hover:bg-muted/70 hover:border-primary/30 transition-colors min-h-[68px]"
+            >
+              <div className="mt-0.5 rounded-lg bg-primary/10 p-1.5">
+                {getStarterIcon(item.category)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground truncate">
+                  {title}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2 leading-snug">
+                  {prompt}
+                </p>
+              </div>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

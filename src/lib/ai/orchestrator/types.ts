@@ -20,6 +20,9 @@ export interface CopilotRequest {
 
   /** Page context — automatically set by the UI based on the current page */
   context?: CopilotPageContext;
+
+  /** Active UI locale hint ('en' | 'ar') for ambiguous/short inputs */
+  locale?: 'en' | 'ar';
 }
 
 export interface CopilotPageContext {

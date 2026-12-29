@@ -1,8 +1,6 @@
 import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { DashboardShell } from '@/components/layout/dashboard-shell';
-import { MobileNav } from '@/components/layout/mobile-nav';
-import { Header } from '@/components/layout/header';
 import { NavCountsProvider } from '@/components/providers/nav-counts-provider';
 import { CopilotShell } from '@/components/ai/CopilotShell';
 import { hasConfiguredCopilotProvider, isCopilotEnabled } from '@/lib/actions/ai-knowledge';
@@ -46,11 +44,7 @@ export default async function DashboardLayout({
 
   return (
     <NavCountsProvider>
-      <DashboardShell
-        user={user}
-        header={<Header user={user} />}
-        footer={<MobileNav roles={roles} engineerRoundEnabled={engineerRoundEnabled} />}
-      >
+      <DashboardShell user={user}>
         <CopilotShell
           enabled={copilotEnabled}
           modelConfigured={modelConfigured}

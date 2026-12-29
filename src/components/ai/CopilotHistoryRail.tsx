@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Archive, MessageSquare, MessageSquarePlus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
     archiveSessionById,
   } = useCopilot();
   const [query, setQuery] = useState('');
+  const t = useTranslations('copilot');
 
   useEffect(() => {
     refreshSessions();
@@ -67,7 +69,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
           variant="default"
         >
           <MessageSquarePlus className="h-4 w-4 shrink-0" />
-          <span className="truncate text-sm font-medium">New chat</span>
+          <span className="truncate text-sm font-medium">{t('history.newChat')}</span>
         </Button>
 
         <div className="relative">
@@ -76,7 +78,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search chats..."
+            placeholder={t('history.searchPlaceholder')}
             className="h-9 ps-8 pe-7 text-xs bg-background/70 rounded-lg"
           />
           {query && (
@@ -84,7 +86,7 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
               type="button"
               onClick={() => setQuery('')}
               className="absolute end-2 top-2 text-muted-foreground hover:text-foreground"
-              aria-label="Clear search"
+              aria-label={t('history.clearSearch')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -98,14 +100,14 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
           <div className="px-3 py-10 text-center">
             <MessageSquare className="mx-auto mb-2 h-6 w-6 text-muted-foreground/50" />
             <p className="text-xs text-muted-foreground">
-              {query.trim() ? 'No matching chats' : 'No saved chats yet'}
+              {query.trim() ? t('history.noMatches') : t('history.noSavedChats')}
             </p>
           </div>
         ) : (
           groups.map((group) => (
             <div key={group.key} className="space-y-1">
               <div className="px-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground/80">
-                {group.label}
+                {t(`history.groups.${group.key}`)}
               </div>
 
               {group.items.map((session) => {
@@ -127,8 +129,8 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
                       className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-start text-sm min-h-[40px]"
                     >
                       <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-65" />
-                      <span className="truncate">
-                        {session.title || `Chat ${session.id.slice(0, 8)}`}
+                      <span dir="auto" className="truncate">
+                        {session.title || t('history.chatFallback', { id: session.id.slice(0, 8) })}
                       </span>
                     </button>
 
@@ -139,8 +141,8 @@ export function CopilotHistoryRail({ onAction, className }: CopilotHistoryRailPr
                         void archiveSessionById(session.id);
                       }}
                       className="me-1.5 flex lg:hidden lg:group-hover:flex lg:group-focus-within:flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground transition-colors"
-                      title="Archive chat"
-                      aria-label="Archive chat"
+                      title={t('history.archiveChat')}
+                      aria-label={t('history.archiveChat')}
                     >
                       <Archive className="h-3.5 w-3.5" />
                     </button>
